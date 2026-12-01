@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block body %}
+<h1>Get the headcount right</h1>
+<p class="mute">Upload the guest list. The system emails every guest, chases the quiet ones, and sends the host one final headcount when the RSVP window closes. It never contacts the caterer.</p>
+{% if adapter == "memory" %}<p class="warn">Demo mode: no real email is sent.</p>{% endif %}
+<form action="/upload" method="post" enctype="multipart/form-data" style="margin:22px 0">
+<input type="file" name="file" accept=".xlsx" required> <button>Upload and start</button></form>
+<p class="mute">Need the format? <a href="/template.xlsx">Download the template</a> (a Guests sheet and an Event sheet).</p>
+<h2>Events</h2>
+{% if events %}<table><tr><th>Event</th><th>Name</th><th>Status</th></tr>
+{% for e in events %}<tr><td><a href="/events/{{ e.event_id }}">{{ e.event_id }}</a></td><td>{{ e.name or "" }}</td><td><span class="pill">{{ e.status }}</span></td></tr>{% endfor %}</table>
+{% else %}<p class="mute">No events yet.</p>{% endif %}
+{% endblock %}

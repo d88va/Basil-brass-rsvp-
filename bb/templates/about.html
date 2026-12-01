@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<h1>How it works</h1>
+<p>Two rules run through everything. <b>The model only reads replies.</b> It turns "will bring my wife, I'm vegetarian" into a small structured record. Every count, seat, waitlist decision and email is ordinary code, checked against the database. <b>The host decides the hard calls.</b> A silent VIP is not counted, and the host is told straight away.</p>
+<h2>What happens</h2>
+<ol><li>Upload the Excel file. A bad file stops everything and the host is told what's wrong.</li>
+<li>Every guest gets one email asking: coming? bringing anyone? dietary needs?</li>
+<li>Quiet guests get a reminder after the gap you set, at most two. Declined or opted-out guests are never emailed again.</li>
+<li>"Maybe" gets one clarifying email; still unclear means not attending.</li>
+<li>When the window closes: VIPs are seated first, then others in reply order, up to venue capacity (plus-ones take seats). The rest are told they're waitlisted.</li>
+<li>The host gets one <i>Final headcount</i> email, and an <i>ESCALATION</i> email for each silent VIP.</li></ol>
+<h2>Safety limits</h2>
+<p>Only roster guests and the host can ever be emailed; the caterer cannot. Every subject starts with the event ID. Each email is recorded before it is sent, so a restart never sends twice.</p>
+{% endblock %}

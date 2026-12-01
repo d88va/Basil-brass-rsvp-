@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block body %}
+{% if ev.status == "RUNNING" %}<meta http-equiv="refresh" content="10">{% endif %}
+<p class="mute"><a href="/">All events</a></p>
+<h1>{{ ev.name or ev.event_id }} <span class="pill">{{ ev.status }}</span></h1>
+{% if ev.status == "VALIDATION_FAILED" %}<p>This file failed validation. Nothing was sent to guests.</p><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+{% else %}
+<div class="stats">
+<div><b>{{ ev.total_headcount if ev.total_headcount is not none else seats_yes }}</b><span class="mute">{{ "final headcount" if ev.total_headcount is not none else "yes so far (provisional)" }}</span></div>
+<div><b>{{ ev.capacity }}</b><span class="mute">venue capacity</span></div>
+{% if ev.status == "RUNNING" %}<div><b>{{ (remaining // 60)|int }}m</b><span class="mute">until window closes</span></div>{% endif %}
+</div>
+<table><tr><th>ID</th><th>Guest</th><th>Reply</th><th>Plus-ones</th><th>Dietary</th><th>Final</th></tr>
+{% for g in guests %}<tr><td>{{ g.guest_id }}</td><td>{{ g.name }}{% if g.vip %} <span class="pill">VIP</span>{% endif %}</td>
+<td>{{ g.status }}{% if g.reminders %} <span class="mute">· {{ g.reminders }} reminder(s)</span>{% endif %}</td><td>{{ g.plus_ones }}</td>
+<td>{% for k,v in g.diet.items() %}{{ k }} ×{{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+<td>{{ g.final_status or "" }}{% if g.final_seats %} | {{ g.final_seats }}{% endif %}</td></tr>{% endfor %}</table>
+<h2>Email log</h2>
+<table><tr><th>Kind</th><th>To</th><th>Subject</th><th>Status</th></tr>
+{% for o in outbox %}<tr><td>{{ o.kind }}</td><td>{{ o.to_email }}</td><td>{{ o.subject }}</td><td>{{ o.status }}</td></tr>{% endfor %}</table>
+{% endif %}{% endblock %}

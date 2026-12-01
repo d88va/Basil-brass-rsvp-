@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block body %}
+<h1>This file can't be used yet</h1>
+<p>Nothing was sent to any guest.{% if r.host_notified %} The host has been emailed this list of problems.{% else %} No usable host email was found, so nobody was emailed.{% endif %}</p>
+<ul>{% for e in r.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+<p><a href="/">Fix the file and upload again</a></p>
+{% endblock %}

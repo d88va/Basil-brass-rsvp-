@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block body %}
+{% if token %}<h1>Copy this refresh token now</h1><p class="mute">It is shown once and not stored. Put it in your hosting settings as GOOGLE_REFRESH_TOKEN, then remove ENABLE_GMAIL_SETUP.</p><pre>{{ token }}</pre>
+{% else %}<h1>No token returned</h1><p class="warn">{{ error }}</p><p>If Google already issued one, remove the app's access at myaccount.google.com/permissions and try again.</p>{% endif %}{% endblock %}

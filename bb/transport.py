@@ -1,0 +1,131 @@
+"""Email transports. Memory (demo/tests) and Gmail (OAuth refresh token, HTTPS API)."""
+from __future__ import annotations
+
+import base64
+import re
+from email import message_from_bytes
+from email.message import EmailMessage
+from email.utils import parseaddr
+from typing import Any, Dict, List
+
+from . import config
+
+
+class Transport:
+    def send(self, to: str, subject: str, body: str) -> None:
+        raise NotImplementedError
+
+    def poll(self) -> List[Dict[str, str]]:
+        """Return new inbound mail: dicts with message_id, from_email, subject, body."""
+        raise NotImplementedError
+
+    def ack(self, message_id: str) -> None:
+        """Called once a message is safely stored (Gmail marks it read)."""
+
+
+class MemoryTransport(Transport):
+    def __init__(self):
+        self.sent: List[Dict[str, str]] = []
+        self.inbox: List[Dict[str, str]] = []
+        self.fail_next = 0
+        self._n = 0
+
+    def send(self, to, subject, body):
+        if self.fail_next:
+            self.fail_next -= 1
+            raise RuntimeError("simulated send failure")
+        self.sent.append({"to": to, "subject": subject, "body": body})
+
+    def deliver(self, from_email: str, subject: str, body: str) -> None:
+        self._n += 1
+        self.inbox.append({"message_id": f"mem-{self._n}", "from_email": from_email.lower(),
+                           "subject": subject, "body": body})
+
+    def poll(self):
+        out, self.inbox = self.inbox, []
+        return out
+
+
+def _strip_html(h: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).strip()
+
+
+def extract_text(raw: bytes) -> Dict[str, str]:
+    msg = message_from_bytes(raw)
+    text, html = "", ""
+    for part in msg.walk():
+        if part.is_multipart():
+            continue
+        ctype = part.get_content_type()
+        try:
+            payload = part.get_payload(decode=True) or b""
+            s = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+        except Exception:
+            continue
+        if ctype == "text/plain" and not text:
+            text = s
+        elif ctype == "text/html" and not html:
+            html = s
+    return {"from_email": parseaddr(msg.get("From", ""))[1].lower(),
+            "subject": str(msg.get("Subject", "")), "body": text or _strip_html(html)}
+
+
+class GmailTransport(Transport):
+    """Gmail HTTP API. Needs GMAIL_ADDRESS, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN.
+    Scope gmail.modify: it must read guest replies, so send-only is not enough for this app."""
+
+    API = "https://gmail.googleapis.com/gmail/v1/users/me"
+
+    def __init__(self, client=None):
+        import httpx
+        self.http = client or httpx.Client(timeout=20)
+        self.address = config.env("GMAIL_ADDRESS")
+        self._token = ""
+        self._token_exp = 0.0
+
+    def _access_token(self) -> str:
+        import time
+        if self._token and time.time() < self._token_exp - 60:
+            return self._token
+        r = self.http.post("https://oauth2.googleapis.com/token", data={
+            "client_id": config.env("GOOGLE_CLIENT_ID"), "client_secret": config.env("GOOGLE_CLIENT_SECRET"),
+            "refresh_token": config.env("GOOGLE_REFRESH_TOKEN"), "grant_type": "refresh_token"})
+        r.raise_for_status()
+        j = r.json()
+        self._token = j["access_token"]
+        self._token_exp = time.time() + int(j.get("expires_in", 3600))
+        return self._token
+
+    def _h(self) -> Dict[str, str]:
+        return {"Authorization": f"Bearer {self._access_token()}"}
+
+    def send(self, to, subject, body):
+        m = EmailMessage()
+        m["To"], m["From"], m["Subject"] = to, self.address, subject
+        m.set_content(body)
+        raw = base64.urlsafe_b64encode(m.as_bytes()).decode()
+        r = self.http.post(f"{self.API}/messages/send", headers=self._h(), json={"raw": raw})
+        r.raise_for_status()
+
+    def poll(self):
+        r = self.http.get(f"{self.API}/messages", headers=self._h(),
+                          params={"q": "in:inbox is:unread", "maxResults": 50})
+        r.raise_for_status()
+        out = []
+        for ref in r.json().get("messages", []):
+            m = self.http.get(f"{self.API}/messages/{ref['id']}", headers=self._h(), params={"format": "raw"})
+            m.raise_for_status()
+            raw = base64.urlsafe_b64decode(m.json()["raw"] + "==")
+            d = extract_text(raw)
+            d["message_id"] = f"gmail-{ref['id']}"
+            out.append(d)
+        return out
+
+    def ack(self, message_id: str) -> None:
+        gid = message_id.replace("gmail-", "", 1)
+        self.http.post(f"{self.API}/messages/{gid}/modify", headers=self._h(),
+                       json={"removeLabelIds": ["UNREAD"]}).raise_for_status()
+
+
+def make_transport() -> Transport:
+    return GmailTransport() if config.adapter() == "gmail" else MemoryTransport()

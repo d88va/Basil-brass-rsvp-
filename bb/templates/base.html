@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Basil & Brass headcount{% endblock %}</title>
+<style>
+:root{--bg:#faf7f2;--fg:#1d1b18;--mute:#6f6a60;--line:#e4ded2;--acc:#2f5d3a;--warn:#a4452a}
+@media(prefers-color-scheme:dark){:root{--bg:#161512;--fg:#ece7dc;--mute:#9b9586;--line:#2e2b25;--acc:#8fc39a;--warn:#e08a6e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,"Inter",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:40px 22px 80px}
+h1,h2{font-family:Georgia,"Iowan Old Style",serif;font-weight:500;letter-spacing:-.01em}
+h1{font-size:2.1rem;margin:.2em 0 .3em}h2{font-size:1.3rem;margin:2em 0 .4em}
+nav{display:flex;gap:20px;font-size:.92rem;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:28px}
+nav b{font-family:Georgia,serif;font-weight:600;margin-right:auto}
+a{color:var(--acc)}.mute{color:var(--mute)}.warn{color:var(--warn)}
+table{border-collapse:collapse;width:100%;font-size:.93rem}th{font-weight:500;color:var(--mute);text-align:left;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em}
+td,th{padding:9px 8px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{font-size:.75rem;padding:1px 8px;border:1px solid var(--line);border-radius:99px;white-space:nowrap}
+button,input[type=file]{font:inherit}button{background:var(--acc);color:var(--bg);border:0;padding:9px 18px;border-radius:6px;cursor:pointer}
+.stats{display:flex;gap:34px;margin:18px 0}.stats div{display:flex;flex-direction:column}.stats b{font:500 1.8rem Georgia,serif}
+pre{white-space:pre-wrap;background:transparent;border-left:2px solid var(--line);padding:4px 14px;margin:6px 0;font:.85rem/1.5 ui-monospace,monospace}
+</style></head><body><main>
+<nav><b>Basil &amp; Brass</b><a href="/">Upload</a><a href="/about">How it works</a></nav>
+{% block body %}{% endblock %}
+</main></body></html>
