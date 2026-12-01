@@ -123,7 +123,14 @@ class Engine:
 
     # ------------------------------------------------------------ inbound
     def poll(self) -> None:
+        own = config.env("GMAIL_ADDRESS").lower()
         for m in self.transport.poll():
+            if own and m["from_email"].lower() == own:
+                try:  # the system never takes replies from its own address (e.g. its own sent mail)
+                    self.transport.ack(m["message_id"])
+                except Exception:  # noqa: BLE001
+                    pass
+                continue
             guests = self.db.q("SELECT g.*, e.status AS ev_status FROM guests g JOIN events e ON e.event_id=g.event_id "
                                "WHERE g.email=? AND e.status='RUNNING'", (m["from_email"].lower(),))
             target = None

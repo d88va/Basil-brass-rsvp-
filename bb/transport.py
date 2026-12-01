@@ -127,5 +127,60 @@ class GmailTransport(Transport):
                        json={"removeLabelIds": ["UNREAD"]}).raise_for_status()
 
 
+class ImapSmtpTransport(Transport):
+    """Gmail with an app password: send over SMTP (465), read replies over IMAP (993).
+    Needs GMAIL_ADDRESS and GMAIL_APP_PASSWORD (Google account with 2-Step Verification)."""
+
+    def __init__(self):
+        self.address = config.env("GMAIL_ADDRESS")
+        self.password = config.env("GMAIL_APP_PASSWORD").replace(" ", "")
+        self._imap = None
+        self._uids: Dict[str, bytes] = {}
+
+    def send(self, to, subject, body):
+        import smtplib
+        m = EmailMessage()
+        m["To"], m["From"], m["Subject"] = to, self.address, subject
+        m.set_content(body)
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as s:
+            s.login(self.address, self.password)
+            s.send_message(m)
+
+    def _close(self):
+        try:
+            if self._imap is not None:
+                self._imap.logout()
+        except Exception:  # noqa: BLE001
+            pass
+        self._imap = None
+
+    def poll(self):
+        import imaplib
+        self._close()
+        self._imap = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20)
+        self._imap.login(self.address, self.password)
+        self._imap.select("INBOX")
+        typ, data = self._imap.uid("SEARCH", None, "UNSEEN")
+        out = []
+        for uid in (data[0].split() if typ == "OK" and data and data[0] else [])[:50]:
+            typ, parts = self._imap.uid("FETCH", uid, "(BODY.PEEK[])")  # PEEK: do not mark read yet
+            if typ != "OK" or not parts or not isinstance(parts[0], tuple):
+                continue
+            raw = parts[0][1]
+            d = extract_text(raw)
+            mid = (message_from_bytes(raw).get("Message-ID") or "").strip() or f"uid-{uid.decode()}"
+            d["message_id"] = f"imap-{mid}"
+            self._uids[d["message_id"]] = uid
+            out.append(d)
+        return out
+
+    def ack(self, message_id: str) -> None:
+        uid = self._uids.pop(message_id, None)
+        if uid is not None and self._imap is not None:
+            self._imap.uid("STORE", uid, "+FLAGS", "(\\Seen)")  # mark read only after it is stored
+
+
 def make_transport() -> Transport:
-    return GmailTransport() if config.adapter() == "gmail" else MemoryTransport()
+    if config.adapter() != "gmail":
+        return MemoryTransport()
+    return ImapSmtpTransport() if config.env("GMAIL_APP_PASSWORD") else GmailTransport()
