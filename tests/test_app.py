@@ -49,3 +49,18 @@ def test_public_mode_no_password_and_caps(monkeypatch):
     assert r.status_code == 422 and "at most 2" in r.text and tr.sent == []
     monkeypatch.setenv("CRON_SECRET", "s")
     assert c.get("/api/cron").status_code == 401  # cron stays protected
+
+
+def test_explanation_pages_and_masking():
+    eng, tr, _ = new_engine()
+    c = TestClient(create_app(eng))
+    c.post("/upload", files={"file": ("r.xlsx", make_xlsx([("G001", "Asha", "asha@x.com", "No")]))})
+    tr.deliver("asha@x.com", "Re: [EV-01]", "yes, bringing my wife")
+    eng.tick()
+    for path in ["/how-it-works", "/requirements", "/assessment", "/tests", "/assumptions", "/build-log", "/under-the-hood"]:
+        r = c.get(path)
+        assert r.status_code == 200, path
+    hood = c.get("/under-the-hood").text
+    assert "a•••@x.com" in hood and "asha@x.com" not in hood and "Reply reader" in hood
+    assert "automated tests" in c.get("/tests").text
+    assert c.get("/about", follow_redirects=False).status_code in (302, 307)

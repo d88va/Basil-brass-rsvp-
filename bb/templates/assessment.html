@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}
+<h1>Self-assessment</h1>
+<p class="mute">My own honest read of the build against what the brief asks for. This is not the official MESA marking rubric; no scores are invented, only Strong, Good or Gaps with the reason.</p>
+<table><tr><th>Criterion</th><th>Level</th><th>Why</th></tr>
+{% for c, lvl, why in rubric %}<tr><td>{{ c }}</td><td class="{{ 's-partial' if lvl == 'Gaps' else ('s-live' if lvl == 'Strong' else '') }}">{{ lvl }}</td><td>{{ why }}</td></tr>{% endfor %}</table>
+<h2>Open items</h2>
+<ul><li>Set Vercel's production branch to <code>fresh-build</code> so a push to <code>main</code> cannot replace the live site.</li>
+<li>Confirm the GitHub Actions job runs green, or use a 1-minute pinger for tighter timing.</li>
+<li>Run a multi-guest live test: reminders, waitlist, opt-out and a silent VIP with real email.</li>
+<li>Turn off open demo mode (<code>PUBLIC_ACCESS</code>) when the demo ends.</li></ul>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block body %}
+<meta http-equiv="refresh" content="10">
+<h1>Under the hood</h1>
+<p class="mute">What the system is doing right now, read from the database. Refreshes every 10 seconds. Guest emails are masked and no message text is shown.</p>
+<h2>Configuration</h2>
+<div class="kv">{% for k, v in cfg.items() %}<span>{{ k }}</span><span>{{ v }}</span>{% endfor %}</div>
+<h2>Activity</h2>
+<div class="kv"><span>Scheduler running now</span><span>{{ "yes" if scheduler_running else "no" }}</span><span>Last email sent</span><span>{{ last_sent }}</span><span>Last reply received</span><span>{{ last_msg }}</span><span>Replies stored / waiting</span><span>{{ messages_total }} / {{ messages_pending }}</span></div>
+<h2>Counts</h2>
+<div class="kv"><span>Events</span><span>{% for k, v in events.items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% else %}none{% endfor %}</span>
+<span>Guests</span><span>{% for k, v in guests.items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% else %}none{% endfor %}</span>
+<span>Emails</span><span>{% for k, v in outbox.items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% else %}none{% endfor %}</span></div>
+<h2>Latest emails</h2>
+<table><tr><th>Time</th><th>Event</th><th>Kind</th><th>To</th><th>Status</th></tr>{% for m in mails %}<tr><td>{{ m.at }}</td><td>{{ m.event }}</td><td>{{ m.kind }}</td><td>{{ m.to }}</td><td>{{ m.status }}</td></tr>{% else %}<tr><td colspan="5" class="mute">None yet.</td></tr>{% endfor %}</table>
+<h2>Latest replies and how they were read</h2>
+<table><tr><th>Time</th><th>Event</th><th>From</th><th>Read as</th><th>Plus-ones</th><th>Read by</th></tr>{% for m in msgs %}<tr><td>{{ m.at }}</td><td>{{ m.event }} {{ m.guest }}</td><td>{{ m.from }}</td><td>{{ m.attendance }}</td><td>{{ m.plus_ones }}</td><td>{{ m.via }}</td></tr>{% else %}<tr><td colspan="6" class="mute">None yet.</td></tr>{% endfor %}</table>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}
+<h1>Build log</h1>
+<p class="mute">What was built, in order, including what went wrong and how it was fixed.</p>
+<div class="flow">{% for t, d in items %}<div class="step"><b>{{ t }}</b><div>{{ d }}</div></div>{% endfor %}</div>
+{% endblock %}

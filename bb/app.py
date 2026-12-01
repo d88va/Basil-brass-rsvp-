@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from . import config
+from . import config, content
 from .clock import RealClock
 from .db import DB
 from .engine import Engine
@@ -103,7 +103,38 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
 
     @app.get("/about", response_class=HTMLResponse)
     def about(request: Request):
-        return templates.TemplateResponse(request, "about.html")
+        return RedirectResponse("/how-it-works")
+
+    @app.get("/how-it-works", response_class=HTMLResponse)
+    def how(request: Request):
+        return templates.TemplateResponse(request, "how.html", {"pipeline": content.PIPELINE})
+
+    @app.get("/requirements", response_class=HTMLResponse)
+    def requirements(request: Request):
+        counts = {k: sum(1 for r in content.REQUIREMENTS if r[2] == k) for k in content.STATUS}
+        return templates.TemplateResponse(request, "requirements.html", {
+            "rows": content.REQUIREMENTS, "status": content.STATUS, "counts": counts, "total": len(content.REQUIREMENTS)})
+
+    @app.get("/assessment", response_class=HTMLResponse)
+    def assessment(request: Request):
+        return templates.TemplateResponse(request, "assessment.html", {"rubric": content.RUBRIC})
+
+    @app.get("/tests", response_class=HTMLResponse)
+    def tests_page(request: Request):
+        return templates.TemplateResponse(request, "tests.html", {
+            "groups": content.TESTS, "live": content.LIVE_TESTS, "count": content.TEST_COUNT})
+
+    @app.get("/assumptions", response_class=HTMLResponse)
+    def assumptions(request: Request):
+        return templates.TemplateResponse(request, "assumptions.html", {"items": content.ASSUMPTIONS})
+
+    @app.get("/build-log", response_class=HTMLResponse)
+    def build_log(request: Request):
+        return templates.TemplateResponse(request, "buildlog.html", {"items": content.BUILD_LOG})
+
+    @app.get("/under-the-hood", response_class=HTMLResponse)
+    def under_the_hood(request: Request):
+        return templates.TemplateResponse(request, "hood.html", backend_snapshot(eng()))
 
     @app.get("/template.xlsx")
     def template():
@@ -165,3 +196,48 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         return resp
 
     return app
+
+
+def mask_email(e: Optional[str]) -> str:
+    if not e or "@" not in e:
+        return ""
+    name, dom = e.split("@", 1)
+    return f"{name[:1]}•••@{dom}"
+
+
+def _t(ts) -> str:
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%d %b %H:%M:%S UTC") if ts else "-"
+
+
+def backend_snapshot(e: Engine) -> dict:
+    """Live numbers for the 'under the hood' page. Emails are masked and no message text is shown."""
+    import time
+    db = e.db
+    count = lambda sql: {r["k"]: r["n"] for r in db.q(sql)}
+    lease = db.one("SELECT expires_at FROM lease WHERE name='cycle'")
+    last_sent = db.one("SELECT MAX(sent_at) AS t FROM outbox WHERE status='sent'")["t"]
+    last_msg = db.one("SELECT MAX(received_at) AS t FROM messages")["t"]
+    msgs = []
+    for m in db.q("SELECT event_id, guest_id, from_email, received_at, processed, classification FROM messages ORDER BY received_at DESC LIMIT 10"):
+        c = json.loads(m["classification"]) if m["classification"] else {}
+        msgs.append({"event": m["event_id"] or "(not on a roster)", "guest": m["guest_id"] or "", "from": mask_email(m["from_email"]),
+                     "at": _t(m["received_at"]), "attendance": c.get("attendance", "-"), "plus_ones": c.get("plus_ones", "-"),
+                     "via": c.get("via", "-"), "processed": bool(m["processed"])})
+    mails = [{"at": _t(o["created_at"]), "event": o["event_id"], "kind": o["kind"], "to": mask_email(o["to_email"]),
+              "subject": o["subject"], "status": o["status"]}
+             for o in db.q("SELECT created_at,event_id,kind,to_email,subject,status FROM outbox ORDER BY created_at DESC LIMIT 15")]
+    classifier = "Anthropic" if config.env("ANTHROPIC_API_KEY") else ("Gemini" if config.env("GEMINI_API_KEY") else "offline keyword rules")
+    return {
+        "events": count("SELECT status AS k, COUNT(*) AS n FROM events GROUP BY status"),
+        "guests": count("SELECT status AS k, COUNT(*) AS n FROM guests GROUP BY status"),
+        "outbox": count("SELECT kind||' / '||status AS k, COUNT(*) AS n FROM outbox GROUP BY kind, status"),
+        "messages_total": db.one("SELECT COUNT(*) AS n FROM messages")["n"],
+        "messages_pending": db.one("SELECT COUNT(*) AS n FROM messages WHERE processed=0")["n"],
+        "last_sent": _t(last_sent), "last_msg": _t(last_msg),
+        "scheduler_running": bool(lease and lease["expires_at"] > time.time()),
+        "mails": mails, "msgs": msgs,
+        "cfg": {"Database": "Neon Postgres" if db.pg else "SQLite (local file)", "Mail transport": config.adapter() + (" (app password, SMTP+IMAP)" if config.adapter() == "gmail" and config.env("GMAIL_APP_PASSWORD") else ""),
+                "Reply reader": classifier, "Open demo mode": "on" if config.env("PUBLIC_ACCESS") == "1" else "off",
+                "Time scale": f"{config.time_scale():g}x", "Reminders / clarifications cap": f"{config.MAX_REMINDERS} / {config.MAX_CLARIFICATIONS}"},
+    }

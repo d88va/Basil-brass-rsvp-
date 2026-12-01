@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}
+<h1>Assumptions</h1>
+<p class="mute">Where the brief was silent, these are the choices I made.</p>
+<ol>{% for i in items %}<li style="margin:8px 0">{{ i }}</li>{% endfor %}</ol>
+{% endblock %}

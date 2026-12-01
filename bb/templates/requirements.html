@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block body %}
+<h1>Requirements, one by one</h1>
+<p class="mute">Every requirement from the Basil &amp; Brass problem statement, with where it lives in the code and how it was checked. Status is stated plainly: <span class="s-live">{{ counts.live }} verified live</span>, {{ counts.tests }} covered by automated tests, <span class="s-partial">{{ counts.partial }} partial</span> (of {{ total }}).</p>
+<table><tr><th>Area</th><th>Requirement</th><th>Status</th><th>Code and evidence</th></tr>
+{% for area, req, st, where, ev in rows %}<tr><td>{{ area }}</td><td>{{ req }}</td><td class="s-{{ st }}">{{ status[st] }}</td><td>{{ where }}<br><span class="mute">{{ ev }}</span></td></tr>{% endfor %}</table>
+{% endblock %}

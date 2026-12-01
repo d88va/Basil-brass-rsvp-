@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block body %}
+<h1>How it works</h1>
+<p>Two rules run through everything. <b>The model only reads replies.</b> It turns "will bring my wife, I'm vegetarian" into a small structured record. Every count, seat, waitlist decision and email is ordinary code checked against the database. <b>The host decides the hard calls.</b> A silent VIP is not counted, and the host is told straight away.</p>
+<h2>What it is made of</h2>
+<div class="arch">
+<div class="node"><b>GitHub</b><span>holds the code; branch fresh-build</span></div>
+<div class="node"><b>Vercel</b><span>runs the FastAPI app on demand</span></div>
+<div class="node"><b>Neon Postgres</b><span>every event, guest, email and reply</span></div>
+<div class="node"><b>Gmail</b><span>sends invitations (SMTP), reads replies (IMAP)</span></div>
+<div class="node"><b>Gemini</b><span>reads one reply at a time, returns JSON</span></div>
+<div class="node"><b>GitHub Actions</b><span>calls /api/cron about every 5 minutes</span></div>
+</div>
+<h2>One event, start to finish</h2>
+<div class="flow">{% for n, d, f in pipeline %}<div class="step"><b>{{ n }}</b><div>{{ d }}<small>{{ f }}</small></div></div>{% endfor %}</div>
+<h2>The guard on every email</h2>
+<p>All outgoing mail goes through one function, <code>Mailer.send()</code>. It checks that the recipient is a guest on that event's roster or the host, adds the <code>[EVENT_ID]</code> subject prefix, refuses anyone who declined or opted out, enforces the caps (2 reminders, 1 clarification), and records the email under a unique key <i>before</i> sending so a retry can never send twice. The caterer cannot be reached because they are never on the allowlist.</p>
+<h2>Why a scheduler is needed</h2>
+<p>Vercel only runs code when a request arrives. Each call to <code>/api/cron</code> polls the inbox and ticks every 10 seconds for about 50 seconds, holding a database lease so two overlapping calls cannot double-work. Something must call it regularly; here it is a GitHub Actions job.</p>
+<p><a href="/under-the-hood">See it live: under the hood</a></p>
+{% endblock %}

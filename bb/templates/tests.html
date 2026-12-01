@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<h1>Tests</h1>
+<p class="mute">{{ count }} automated tests, run with fake email and a throwaway database. Plus live checks on the deployed site.</p>
+{% for g, names in groups %}<h2>{{ g }} <span class="mute">({{ names|length }})</span></h2><table>{% for n in names %}<tr><td><code>{{ n }}</code></td></tr>{% endfor %}</table>{% endfor %}
+<h2>Live checks on this site</h2>
+{% for t, d in live %}<p><b>{{ t }}.</b> {{ d }}</p>{% endfor %}
+{% endblock %}

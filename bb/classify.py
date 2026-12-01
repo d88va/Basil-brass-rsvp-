@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from . import config
 
 ATTENDANCE = {"yes", "no", "unclear", "opt_out"}
+LAST_VIA = "keyword"
 UNCLEAR = {"attendance": "unclear", "plus_ones": 0, "dietary": []}
 
 SYSTEM = (
@@ -106,7 +107,7 @@ def _anthropic(text: str, http) -> Dict[str, Any]:
     return dict(UNCLEAR)
 
 
-def _gemini(text: str, http) -> Dict[str, Any]:
+def _gemini(text: str, http) -> Dict[str, Any]:  # returns raw dict; model used is stored in LAST_VIA
     """Try the configured model, then fallbacks (free-tier models are often unavailable or overloaded)."""
     models = [m for m in [config.env("GEMINI_MODEL"), "gemini-flash-latest", "gemini-3.5-flash", "gemini-2.5-flash",
                           "gemini-flash-lite-latest"] if m]
@@ -120,6 +121,8 @@ def _gemini(text: str, http) -> Dict[str, Any]:
                 "generationConfig": {"responseMimeType": "application/json", "responseSchema": _gemini_schema(),
                                      "temperature": 0}})
             r.raise_for_status()
+            global LAST_VIA
+            LAST_VIA = f"gemini:{model}"
             return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
         except Exception as e:  # noqa: BLE001
             last = e
@@ -139,10 +142,14 @@ def classify(body: str, http=None) -> Dict[str, Any]:
     """Raises on API failure (engine retries later); returns validated dict otherwise."""
     text = clean_reply(body)
     if not text:
-        return dict(UNCLEAR)
+        return dict(UNCLEAR, via="empty")
     if config.env("ANTHROPIC_API_KEY") or config.env("GEMINI_API_KEY"):
         import httpx
         http = http or httpx
-        raw = _anthropic(text, http) if config.env("ANTHROPIC_API_KEY") else _gemini(text, http)
-        return validate(raw)
-    return keyword_classify(text)
+        if config.env("ANTHROPIC_API_KEY"):
+            raw, via = _anthropic(text, http), "anthropic"
+        else:
+            raw = _gemini(text, http)
+            via = LAST_VIA
+        return dict(validate(raw), via=via)
+    return dict(keyword_classify(text), via="keyword")
