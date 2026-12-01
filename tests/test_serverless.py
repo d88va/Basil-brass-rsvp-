@@ -1,0 +1,66 @@
+from fastapi.testclient import TestClient
+
+from basil_brass import store
+from basil_brass.app import create_app
+from basil_brass.runner import run_cycle
+from tests.helpers import make_workbook
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def test_lease_is_exclusive_and_expires(env):
+    assert env.db.try_lease("x", "a", 60)
+    assert not env.db.try_lease("x", "b", 60)
+    assert env.db.try_lease("x", "a", 60)          # owner may extend
+    env.db.release_lease("x", "a")
+    assert env.db.try_lease("x", "b", 60)
+
+
+def test_run_cycle_skips_when_lease_held(env):
+    env.db.try_lease("cycle", "someone-else", 60)
+    assert "skipped" in run_cycle(env.engine, duration_seconds=0.1, interval_seconds=0.05)
+
+
+def test_run_cycle_closes_window_and_releases_lease(env):
+    env.engine.submit_roster(make_workbook())
+    env.clock.advance(46 * 60)
+    out = run_cycle(env.engine, duration_seconds=0.1, interval_seconds=0.05)
+    assert out["rounds"] >= 1 and out["errors"] == 0
+    assert store.all_events(env.db)[0]["status"] == "CLOSED"
+    assert env.db.try_lease("cycle", "next", 60)
+
+
+def app(env, **kw):
+    return TestClient(create_app(engine=env.engine, start_runner=False, **kw))
+
+
+def test_cron_requires_secret(env):
+    c = app(env, cron_secret="s3cret")
+    assert c.get("/api/cron").status_code == 401
+    assert c.get("/api/cron", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+
+def test_cron_disabled_without_secret(env):
+    assert app(env).get("/api/cron", headers={"Authorization": "Bearer "}).status_code == 401
+
+
+def test_cron_runs_with_secret(env, monkeypatch):
+    monkeypatch.setenv("CRON_SECONDS", "0.1")
+    r = app(env, cron_secret="s3cret").get("/api/cron", headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 200 and r.json()["rounds"] >= 1
+
+
+def test_admin_password_protects_pages_and_upload(env):
+    c = app(env, admin_password="pw")
+    assert c.get("/").status_code == 401 and c.get("/status").status_code == 401
+    assert c.post("/upload", files={"file": ("a.xlsx", make_workbook(), XLSX)}).status_code == 401
+    assert env.adapter.sent == []
+    assert c.get("/", auth=("anyone", "pw")).status_code == 200
+    assert c.get("/", auth=("anyone", "bad")).status_code == 401
+
+
+def test_serverless_without_password_refuses(env):
+    c = app(env, serverless=True)
+    assert c.get("/").status_code == 503
+    assert c.post("/upload", files={"file": ("a.xlsx", make_workbook(), XLSX)}).status_code == 503
+    assert env.adapter.sent == []

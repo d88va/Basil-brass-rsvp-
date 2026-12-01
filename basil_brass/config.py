@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+
+from .adapters.base import EmailAdapter
+from .classifier import AnthropicClassifier, Classifier
+from .clock import load_clock
+from .db import Database
+from .engine import Engine
+from .mailer import Mailer
+from .runner import Runner
+
+log = logging.getLogger("basil_brass.config")
+
+
+@dataclass
+class Config:
+    adapter: str = "mock"
+    gmail_address: str = ""
+    gmail_app_password: str = ""
+    classifier_model: str = "claude-haiku-5-5"
+    db_path: str = "basil_brass.db"
+    database_url: str = ""
+    serverless: bool = False
+    admin_password: str = ""
+    cron_secret: str = ""
+    time_scale: float = 1.0
+    tick_seconds: float = 10.0
+    poll_seconds: float = 10.0
+
+
+def load_config(env=None) -> Config:
+    e = os.environ if env is None else env
+    return Config(
+        adapter=e.get("ADAPTER", "mock").strip().lower(),
+        gmail_address=e.get("GMAIL_ADDRESS", ""),
+        gmail_app_password=e.get("GMAIL_APP_PASSWORD", ""),
+        classifier_model=e.get("CLASSIFIER_MODEL", "claude-haiku-5-5"),
+        db_path=e.get("DB_PATH", "basil_brass.db"),
+        database_url=e.get("DATABASE_URL", ""),
+        serverless=bool(e.get("VERCEL")),
+        admin_password=e.get("ADMIN_PASSWORD", ""),
+        cron_secret=e.get("CRON_SECRET", ""),
+        time_scale=float(e.get("TIME_SCALE", "1") or 1),
+        tick_seconds=float(e.get("TICK_SECONDS", "10") or 10),
+        poll_seconds=float(e.get("POLL_SECONDS", "10") or 10),
+    )
+
+
+def build_adapter(cfg: Config) -> EmailAdapter:
+    if cfg.adapter == "gmail":
+        from .adapters.gmail import GmailAdapter
+        if not (cfg.gmail_address and cfg.gmail_app_password):
+            raise RuntimeError("ADAPTER=gmail needs GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env")
+        return GmailAdapter(cfg.gmail_address, cfg.gmail_app_password)
+    from .adapters.mock import MockAdapter
+    return MockAdapter()
+
+
+def build_classifier(cfg: Config, env=None) -> Classifier:
+    e = os.environ if env is None else env
+    if e.get("ANTHROPIC_API_KEY"):
+        return AnthropicClassifier(model=cfg.classifier_model)
+    if cfg.adapter == "mock":
+        from .fake_classifier import KeywordClassifier
+        log.warning("No ANTHROPIC_API_KEY: using the offline keyword classifier (mock mode only)")
+        return KeywordClassifier()
+    raise RuntimeError("ANTHROPIC_API_KEY is required to classify guest replies")
+
+
+def build_engine(cfg: Config) -> tuple[Engine, Runner]:
+    if cfg.serverless and not cfg.database_url:
+        raise RuntimeError("DATABASE_URL (Neon Postgres) is required on Vercel: the filesystem is read-only")
+    db = Database(cfg.database_url or cfg.db_path)
+    clock = load_clock(db, cfg.time_scale)
+    adapter = build_adapter(cfg)
+    mailer = Mailer(db, adapter, clock)
+    n = mailer.recover()
+    if n:
+        log.warning("%s outbox row(s) were mid-send at last shutdown; marked 'unknown' and will NOT be resent", n)
+    engine = Engine(db, adapter, mailer, clock, build_classifier(cfg))
+    return engine, Runner(engine, cfg.time_scale, cfg.poll_seconds, cfg.tick_seconds)
