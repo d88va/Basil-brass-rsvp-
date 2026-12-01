@@ -39,6 +39,8 @@ class Engine:
                  classifier: Classifier):
         self.db, self.adapter, self.mailer, self.clock, self.classifier = db, adapter, mailer, clock, classifier
         self.lock = threading.RLock()
+        self.max_guests: int | None = None          # public-demo safeguards (None = unlimited)
+        self.max_running_events: int | None = None
         if hasattr(adapter, "set_known"):  # API-polling transports skip fetching mail we already stored
             adapter.set_known(lambda key: bool(self.db.one("SELECT 1 FROM messages WHERE msg_key=?", (key,))))
 
@@ -155,6 +157,12 @@ class Engine:
             if not res.ok:
                 return self._validation_failed(res, now)
             info = res.event
+            if self.max_guests and len(res.guests) > self.max_guests:
+                return SubmitResult(False, [f"This public demo is limited to {self.max_guests} guests per event "
+                                            f"(your file has {len(res.guests)})."], None, info.event_id, False)
+            if self.max_running_events and len(store.running_events(self.db)) >= self.max_running_events:
+                return SubmitResult(False, [f"This public demo allows {self.max_running_events} running event(s) at a "
+                                            "time. Wait for the current one to close."], None, info.event_id, False)
             dup = [f"An event with ID {info.event_id} already exists (running or closed); "
                    "use a different event_id for a new event."]
             if store.find_active_event(self.db, info.event_id):

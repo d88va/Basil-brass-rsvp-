@@ -122,6 +122,10 @@ the site refuses to serve them without it), `CRON_SECRET`.
     password: `GMAIL_ADDRESS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (get it once with
     `scripts/get_gmail_token.py`). Unread inbox mail is read and the UNREAD label is removed after it is stored. If the
     Google Cloud consent screen is left in "Testing", refresh tokens expire after 7 days: set it to "In production".
+32. **Open demo mode** (`PUBLIC_ACCESS=1`): removes the password from the upload/status pages so a reviewer can try the app
+    without logging in. Anyone with the URL can then upload a roster and make the sender account email the addresses in it,
+    so this mode caps a roster at `MAX_GUESTS_PUBLIC` (30) guests and `MAX_RUNNING_PUBLIC` (2) running events. `/api/cron`
+    stays protected by `CRON_SECRET`. Turn it off (unset the variable) after the review.
 
 ## Not done / not verified
 - The Gmail, Gmail OAuth and Resend adapters and the real Anthropic and Gemini classifiers are covered by unit tests with fakes only; they have not been run against live Gmail or the live API.

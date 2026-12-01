@@ -62,7 +62,7 @@ def event_view(engine: Engine, ev) -> dict:
 
 def create_app(engine: Optional[Engine] = None, cfg=None, start_runner: bool = True,
                admin_password: Optional[str] = None, cron_secret: Optional[str] = None,
-               serverless: bool = False) -> FastAPI:
+               serverless: bool = False, public_access: bool = False) -> FastAPI:
     runner = None
     if engine is None:
         from dotenv import load_dotenv
@@ -73,6 +73,7 @@ def create_app(engine: Optional[Engine] = None, cfg=None, start_runner: bool = T
         admin_password = cfg.admin_password if admin_password is None else admin_password
         cron_secret = cfg.cron_secret if cron_secret is None else cron_secret
         serverless = cfg.serverless
+        public_access = public_access or cfg.public_access
     if not start_runner or serverless:
         runner = None  # serverless: no background threads; /api/cron drives poll + tick
     admin_password = admin_password or ""
@@ -80,6 +81,8 @@ def create_app(engine: Optional[Engine] = None, cfg=None, start_runner: bool = T
     basic = HTTPBasic(auto_error=False)
 
     def require_admin(creds: Optional[HTTPBasicCredentials] = Depends(basic)):
+        if public_access:  # explicit opt-in (PUBLIC_ACCESS=1): open demo, guarded by the engine's size caps
+            return
         if not admin_password:
             if serverless:  # never expose an open upload form (it can make us email arbitrary people)
                 raise HTTPException(503, "ADMIN_PASSWORD is not configured")

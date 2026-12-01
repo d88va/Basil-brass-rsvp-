@@ -32,6 +32,9 @@ class Config:
     database_url: str = ""
     serverless: bool = False
     admin_password: str = ""
+    public_access: bool = False
+    max_guests_public: int = 30
+    max_running_public: int = 2
     cron_secret: str = ""
     time_scale: float = 1.0
     tick_seconds: float = 10.0
@@ -56,6 +59,9 @@ def load_config(env=None) -> Config:
         database_url=e.get("DATABASE_URL", ""),
         serverless=bool(e.get("VERCEL")),
         admin_password=e.get("ADMIN_PASSWORD", ""),
+        public_access=e.get("PUBLIC_ACCESS", "").strip().lower() in ("1", "true", "yes"),
+        max_guests_public=int(e.get("MAX_GUESTS_PUBLIC", "30") or 30),
+        max_running_public=int(e.get("MAX_RUNNING_PUBLIC", "2") or 2),
         cron_secret=e.get("CRON_SECRET", ""),
         time_scale=float(e.get("TIME_SCALE", "1") or 1),
         tick_seconds=float(e.get("TICK_SECONDS", "10") or 10),
@@ -110,4 +116,6 @@ def build_engine(cfg: Config) -> tuple[Engine, Runner]:
     if n:
         log.warning("%s outbox row(s) were mid-send at last shutdown; marked 'unknown' and will NOT be resent", n)
     engine = Engine(db, adapter, mailer, clock, build_classifier(cfg))
+    if cfg.public_access:
+        engine.max_guests, engine.max_running_events = cfg.max_guests_public, cfg.max_running_public
     return engine, Runner(engine, cfg.time_scale, cfg.poll_seconds, cfg.tick_seconds)

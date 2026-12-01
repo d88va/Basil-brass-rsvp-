@@ -87,3 +87,29 @@ def test_concurrent_cold_starts_on_postgres_do_not_race_on_schema(tmp_path):
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert errors == []
+
+
+def test_public_access_opens_pages_without_password_even_on_serverless(env):
+    c = app(env, serverless=True, public_access=True)
+    assert c.get("/").status_code == 200 and c.get("/status").status_code == 200
+
+
+def test_public_access_does_not_open_cron(env):
+    c = app(env, public_access=True, cron_secret="s3cret")
+    assert c.get("/api/cron").status_code == 401
+
+
+def test_public_mode_caps_guests_per_upload_and_sends_nothing(env):
+    from tests.helpers import make_workbook
+    env.engine.max_guests = 2   # the sample workbook has more than two guests
+    r = app(env, public_access=True).post("/upload", files={"file": ("a.xlsx", make_workbook(), XLSX)})
+    assert r.status_code == 200 and "limit" in r.text.lower()
+    assert env.adapter.sent == [] and store.all_events(env.db) == []
+
+
+def test_public_mode_caps_running_events(env):
+    env.engine.max_running_events = 1
+    env.engine.submit_roster(make_workbook())
+    res = env.engine.submit_roster(make_workbook(event=["EV-02", "Second", 60, "host@example.com", 15, 45]))
+    assert not res.ok and "running" in res.errors[0].lower()
+    assert len(store.all_events(env.db)) == 1
