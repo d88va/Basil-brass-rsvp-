@@ -118,8 +118,12 @@ the site refuses to serve them without it), `CRON_SECRET`.
     what it has and continues next poll. Sender authentication (SPF/DKIM) is still not checked.
 30. **Gemini classifier**: set `GEMINI_API_KEY` (optionally `GEMINI_MODEL`, default `gemini-2.5-flash`) instead of the Anthropic key.
     Same prompt, same strict validation. If both keys are set, Anthropic is used.
+31. **Gmail OAuth** (`ADAPTER=gmail_oauth`): Gmail HTTP API with a refresh token (scope `gmail.modify`) instead of an app
+    password: `GMAIL_ADDRESS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (get it once with
+    `scripts/get_gmail_token.py`). Unread inbox mail is read and the UNREAD label is removed after it is stored. If the
+    Google Cloud consent screen is left in "Testing", refresh tokens expire after 7 days: set it to "In production".
 
 ## Not done / not verified
-- The Gmail and Resend adapters and the real Anthropic and Gemini classifiers are covered by unit tests with fakes only; they have not been run against live Gmail or the live API.
+- The Gmail, Gmail OAuth and Resend adapters and the real Anthropic and Gemini classifiers are covered by unit tests with fakes only; they have not been run against live Gmail or the live API.
 - The Postgres path is tested against a local Postgres (`pgserver`), not yet against Neon itself; the Vercel deployment has not been run.
 - The simulator uses the offline keyword classifier, so it shows the pipeline and rules, not LLM quality.

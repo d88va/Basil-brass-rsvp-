@@ -20,6 +20,9 @@ class Config:
     adapter: str = "mock"
     gmail_address: str = ""
     gmail_app_password: str = ""
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_refresh_token: str = ""
     resend_api_key: str = ""
     resend_from: str = ""
     gemini_api_key: str = ""
@@ -41,6 +44,9 @@ def load_config(env=None) -> Config:
         adapter=e.get("ADAPTER", "mock").strip().lower(),
         gmail_address=e.get("GMAIL_ADDRESS", ""),
         gmail_app_password=e.get("GMAIL_APP_PASSWORD", ""),
+        google_client_id=e.get("GOOGLE_CLIENT_ID", ""),
+        google_client_secret=e.get("GOOGLE_CLIENT_SECRET", ""),
+        google_refresh_token=e.get("GOOGLE_REFRESH_TOKEN", ""),
         resend_api_key=e.get("RESEND_API_KEY", ""),
         resend_from=e.get("RESEND_FROM", ""),
         gemini_api_key=e.get("GEMINI_API_KEY", ""),
@@ -63,6 +69,13 @@ def build_adapter(cfg: Config) -> EmailAdapter:
         if not (cfg.gmail_address and cfg.gmail_app_password):
             raise RuntimeError("ADAPTER=gmail needs GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env")
         return GmailAdapter(cfg.gmail_address, cfg.gmail_app_password)
+    if cfg.adapter == "gmail_oauth":
+        from .adapters.gmail_oauth import GmailOAuthAdapter
+        if not all((cfg.gmail_address, cfg.google_client_id, cfg.google_client_secret, cfg.google_refresh_token)):
+            raise RuntimeError("ADAPTER=gmail_oauth needs GMAIL_ADDRESS, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, "
+                               "GOOGLE_REFRESH_TOKEN")
+        return GmailOAuthAdapter(cfg.gmail_address, cfg.google_client_id, cfg.google_client_secret,
+                                 cfg.google_refresh_token)
     if cfg.adapter == "resend":
         from .adapters.resend import ResendAdapter
         if not (cfg.resend_api_key and cfg.resend_from):
