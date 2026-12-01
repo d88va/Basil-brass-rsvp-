@@ -64,3 +64,26 @@ def test_serverless_without_password_refuses(env):
     assert c.get("/").status_code == 503
     assert c.post("/upload", files={"file": ("a.xlsx", make_workbook(), XLSX)}).status_code == 503
     assert env.adapter.sent == []
+
+
+def test_concurrent_cold_starts_on_postgres_do_not_race_on_schema(tmp_path):
+    import os
+    import threading
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        import pytest
+        pytest.skip("needs TEST_DATABASE_URL (Postgres)")
+    from basil_brass.db import Database
+    Database(url).execute("DROP TABLE IF EXISTS outbox, messages, guests, events, meta, leases CASCADE")
+    errors = []
+
+    def boot():
+        try:
+            Database(url)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    ts = [threading.Thread(target=boot) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert errors == []

@@ -102,9 +102,23 @@ class Database:
         self._connect()
         schema = SCHEMA.replace("{PK}", "SERIAL PRIMARY KEY" if self.is_pg else "INTEGER PRIMARY KEY AUTOINCREMENT") \
                        .replace("{REAL}", "DOUBLE PRECISION" if self.is_pg else "REAL")
+        stmts = [s.strip() for s in schema.split(";") if s.strip()]
         with self.lock:
-            for stmt in (s.strip() for s in schema.split(";")):
-                if stmt:
+            if self.is_pg:
+                # Several serverless instances can cold-start together: serialise schema creation, otherwise
+                # concurrent CREATE TABLE IF NOT EXISTS races on pg_type ("duplicate key ... pg_type_typname_nsp_index").
+                for attempt in (1, 2, 3):
+                    try:
+                        with self.conn.transaction():
+                            self.conn.execute("SELECT pg_advisory_xact_lock(727274)")
+                            for stmt in stmts:
+                                self.conn.execute(stmt)
+                        break
+                    except self._psycopg.errors.UniqueViolation:
+                        if attempt == 3:
+                            raise
+            else:
+                for stmt in stmts:
                     self.conn.execute(stmt)
 
     # ---------------------------------------------------------------- connection
