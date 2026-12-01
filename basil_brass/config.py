@@ -22,6 +22,8 @@ class Config:
     gmail_app_password: str = ""
     resend_api_key: str = ""
     resend_from: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
     classifier_model: str = "claude-haiku-5-5"
     db_path: str = "basil_brass.db"
     database_url: str = ""
@@ -41,6 +43,8 @@ def load_config(env=None) -> Config:
         gmail_app_password=e.get("GMAIL_APP_PASSWORD", ""),
         resend_api_key=e.get("RESEND_API_KEY", ""),
         resend_from=e.get("RESEND_FROM", ""),
+        gemini_api_key=e.get("GEMINI_API_KEY", ""),
+        gemini_model=e.get("GEMINI_MODEL", "gemini-2.5-flash"),
         classifier_model=e.get("CLASSIFIER_MODEL", "claude-haiku-5-5"),
         db_path=e.get("DB_PATH", "basil_brass.db"),
         database_url=e.get("DATABASE_URL", ""),
@@ -72,11 +76,14 @@ def build_classifier(cfg: Config, env=None) -> Classifier:
     e = os.environ if env is None else env
     if e.get("ANTHROPIC_API_KEY"):
         return AnthropicClassifier(model=cfg.classifier_model)
+    if cfg.gemini_api_key:
+        from .classifier import GeminiClassifier
+        return GeminiClassifier(cfg.gemini_api_key, cfg.gemini_model)
     if cfg.adapter == "mock":
         from .fake_classifier import KeywordClassifier
         log.warning("No ANTHROPIC_API_KEY: using the offline keyword classifier (mock mode only)")
         return KeywordClassifier()
-    raise RuntimeError("ANTHROPIC_API_KEY is required to classify guest replies")
+    raise RuntimeError("ANTHROPIC_API_KEY or GEMINI_API_KEY is required to classify guest replies")
 
 
 def build_engine(cfg: Config) -> tuple[Engine, Runner]:

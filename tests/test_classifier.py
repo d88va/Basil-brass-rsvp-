@@ -98,3 +98,31 @@ def test_anthropic_classifier_api_error_raises():
 def test_anthropic_classifier_no_tool_block_raises():
     with pytest.raises(ClassifierError):
         AnthropicClassifier(client=FakeClient([FakeBlock({}, type="text")]), model="m").classify("x")
+
+
+def test_gemini_classifier_validates_and_forces_schema():
+    import json
+    from basil_brass.classifier import GeminiClassifier, ClassifierError
+    seen = {}
+
+    def fake(payload):
+        seen["p"] = payload
+        return {"candidates": [{"content": {"parts": [{"text": json.dumps(
+            {"attendance": "yes", "plus_ones": 1, "dietary": [{"requirement": "Vegan", "count": 2}]})}]}}]}
+
+    g = GeminiClassifier("k")
+    g._post = fake
+    c = g.classify("yes + wife, vegan")
+    assert (c.attendance, c.plus_ones, c.dietary) == ("yes", 1, [("vegan", 2)])
+    assert seen["p"]["generationConfig"]["responseMimeType"] == "application/json"
+    assert "<guest_reply>" in seen["p"]["contents"][0]["parts"][0]["text"]
+
+    g._post = lambda p: {"candidates": [{"content": {"parts": [{"text": '{"attendance":"send money"}'}]}}]}
+    assert g.classify("x").attendance == "unclear"  # out-of-schema output degrades safely
+
+    def boom(p):
+        raise OSError("down")
+    g._post = boom
+    import pytest
+    with pytest.raises(ClassifierError):
+        g.classify("x")

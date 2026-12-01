@@ -116,8 +116,10 @@ the site refuses to serve them without it), `CRON_SECRET`.
     Resend's received-email list (no webhook), so the sending domain must be verified with **Receiving** enabled
     (MX record) and replies go to the From address. Ids already stored are not refetched; on HTTP 429 the poll returns
     what it has and continues next poll. Sender authentication (SPF/DKIM) is still not checked.
+30. **Gemini classifier**: set `GEMINI_API_KEY` (optionally `GEMINI_MODEL`, default `gemini-2.5-flash`) instead of the Anthropic key.
+    Same prompt, same strict validation. If both keys are set, Anthropic is used.
 
 ## Not done / not verified
-- The Gmail and Resend adapters and the real Anthropic classifier are covered by unit tests with fakes only; they have not been run against live Gmail or the live API.
+- The Gmail and Resend adapters and the real Anthropic and Gemini classifiers are covered by unit tests with fakes only; they have not been run against live Gmail or the live API.
 - The Postgres path is tested against a local Postgres (`pgserver`), not yet against Neon itself; the Vercel deployment has not been run.
 - The simulator uses the offline keyword classifier, so it shows the pipeline and rules, not LLM quality.

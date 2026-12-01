@@ -153,3 +153,37 @@ class AnthropicClassifier(Classifier):
             if getattr(block, "type", None) == "tool_use" and getattr(block, "name", None) == TOOL["name"]:
                 return validate_classification(block.input)
         raise ClassifierError("model returned no tool call")
+
+
+class GeminiClassifier(Classifier):
+    """Same job via Google's Gemini REST API (JSON-schema constrained output); validation is identical."""
+
+    URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
+        self.api_key, self.model = api_key, model
+
+    def _post(self, payload: dict) -> dict:
+        import json
+        import urllib.request
+        req = urllib.request.Request(
+            self.URL.format(model=self.model), data=json.dumps(payload).encode(), method="POST",
+            headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())
+
+    def classify(self, text: str) -> Classification:
+        import json
+        schema = TOOL["input_schema"]
+        payload = {
+            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": [{"text": f"<guest_reply>\n{text}\n</guest_reply>"}]}],
+            "generationConfig": {"responseMimeType": "application/json", "responseSchema": schema,
+                                 "temperature": 0, "maxOutputTokens": 400},
+        }
+        try:
+            data = self._post(payload)
+            raw = data["candidates"][0]["content"]["parts"][0]["text"]
+            return validate_classification(json.loads(raw))
+        except Exception as exc:
+            raise ClassifierError(str(exc)) from exc
