@@ -1,7 +1,8 @@
-{% extends "base.html" %}{% block body %}
-<h1>Tests</h1>
-<p class="mute">{{ count }} automated tests, run with fake email and a throwaway database. Plus live checks on the deployed site.</p>
-{% for g, names in groups %}<h2>{{ g }} <span class="mute">({{ names|length }})</span></h2><table>{% for n in names %}<tr><td><code>{{ n }}</code></td></tr>{% endfor %}</table>{% endfor %}
-<h2>Live checks on this site</h2>
-{% for t, d in live %}<p><b>{{ t }}.</b> {{ d }}</p>{% endfor %}
+{% extends "build_base.html" %}
+{% block main %}
+<section style="display:flex;flex-direction:column;gap:14px"><span class="eyebrow">Tests</span><h1 class="h1">{{ count }} automated tests</h1><p class="lead">Automated tests run the real logic with fake email and a throwaway database, so nothing real is sent. Live checks were then run on the deployed site.</p></section>
+<section style="display:flex;flex-direction:column;gap:18px"><h2 class="h2">Live checks on the deployed site</h2><div class="grid-auto">{% for t, d in live %}<div class="card" style="padding:22px;display:flex;flex-direction:column;gap:10px;border-top:4px solid var(--accent)"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3 class="h3">{{ t }}</h3><span class="pill p-ok"><span class="dot"></span>Passed</span></div><p class="small mute" style="margin:0">{{ d }}</p></div>{% endfor %}</div></section>
+<section style="display:flex;flex-direction:column;gap:18px"><h2 class="h2">Automated tests by area</h2><div class="grid-auto" style="align-items:start">
+{% for g, names in groups %}<div class="card" style="padding:20px 22px;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line)"><h3 class="h3">{{ g }}</h3><span class="pill p-info">{{ names|length }} tests</span></div>{% for t in names %}<div style="display:flex;gap:10px;padding:9px 0;align-items:flex-start;border-bottom:1px solid var(--line)"><span style="flex:0 0 18px;color:var(--accent);font-weight:700" aria-hidden="true">✓</span><span class="small">{{ t }}</span></div>{% endfor %}</div>{% endfor %}
+</div></section>
 {% endblock %}

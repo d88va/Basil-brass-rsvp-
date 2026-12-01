@@ -1,12 +1,44 @@
-{% extends "base.html" %}{% block body %}
-<h1>Get the headcount right</h1>
-<p class="mute">Upload the guest list. The system emails every guest, chases the quiet ones, and sends the host one final headcount when the RSVP window closes. It never contacts the caterer.</p>
-{% if adapter == "memory" %}<p class="warn">Demo mode: no real email is sent.</p>{% endif %}
-<form action="/upload" method="post" enctype="multipart/form-data" style="margin:22px 0">
-<input type="file" name="file" accept=".xlsx" required> <button>Upload and start</button></form>
-<p class="mute">Need the format? <a href="/template.xlsx">Download the template</a> (a Guests sheet and an Event sheet).</p>
-<h2>Events</h2>
-{% if events %}<table><tr><th>Event</th><th>Name</th><th>Status</th></tr>
-{% for e in events %}<tr><td><a href="/events/{{ e.event_id }}">{{ e.event_id }}</a></td><td>{{ e.name or "" }}</td><td><span class="pill">{{ e.status }}</span></td></tr>{% endfor %}</table>
-{% else %}<p class="mute">No events yet.</p>{% endif %}
+{% extends "base.html" %}{% from "_macros.html" import event_pill %}
+{% block content %}
+<section class="wrap" style="padding-top:72px;display:flex;flex-wrap:wrap;gap:56px;align-items:center">
+<div style="flex:1 1 420px;display:flex;flex-direction:column;gap:22px">
+<span class="eyebrow">Events agency, Pune</span>
+<h1 class="h1">Get the headcount right, without chasing a single guest.</h1>
+<p class="lead">Upload the guest list. The system emails every guest, follows up with the quiet ones, reads their replies, and sends the host one final headcount when the RSVP window closes. It never contacts the caterer.</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap"><span class="pill p-ok"><span class="dot"></span>Plain-code counts</span><span class="pill p-brass"><span class="dot"></span>AI only reads replies</span><span class="pill p-info"><span class="dot"></span>You decide the hard calls</span></div>
+</div>
+<form class="card" action="/upload" method="post" enctype="multipart/form-data" style="flex:1 1 400px;padding:28px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 class="h3">Start a new event</h2>{% if adapter == "memory" %}<span class="pill p-warn"><span class="dot-ring"></span>Demo mode: no real email</span>{% endif %}</div>
+<div style="border:1.5px dashed var(--line);border-radius:12px;padding:30px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;background:var(--bg)">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>
+<label for="guestfile" style="font-weight:600">Choose the guest list (.xlsx)</label>
+<div class="small mute">One Excel file with a Guests sheet and an Event sheet.</div>
+<input id="guestfile" type="file" name="file" accept=".xlsx" required style="max-width:100%;font:inherit">
+</div>
+<button class="btn" type="submit">Upload and start</button>
+<div class="small mute">Need the format? <a href="/template.xlsx" style="color:var(--accent);font-weight:600">Download the template</a>. A bad file never sends anything to guests; the host is told what to fix.</div>
+</form>
+</section>
+
+<section class="wrap" style="padding-top:88px">
+<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:28px"><span class="eyebrow">After you press start</span><h2 class="h2">Four things happen on their own</h2></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px">
+{% for n, t, b in [('1','Invite','Every guest gets one email asking: are you coming, who are you bringing, any dietary needs?'),('2','Chase','Guests who stay quiet get a reminder after your gap, at most two. Anyone who declines is never emailed again.'),('3','Read','Replies in their own words are read into yes, no, unclear or opt-out. A maybe gets one follow-up question.'),('4','Report','When the window closes, you get one Final headcount email. A silent VIP is flagged to you separately.')] %}
+<div class="card" style="padding:22px;display:flex;flex-direction:column;gap:10px"><span class="num">{{ n }}</span><h3 class="h3">{{ t }}</h3><p class="small mute" style="margin:0">{{ b }}</p></div>
+{% endfor %}
+</div>
+</section>
+
+<section class="wrap" style="padding-top:88px">
+<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"><span class="eyebrow">Your events</span><h2 class="h2">Recent events</h2></div>
+{% if events %}
+<div class="scroll-x"><div style="min-width:560px">
+<div class="trow thead" style="grid-template-columns:130px 1fr 220px 40px"><span>Event</span><span>Name</span><span>Status</span><span></span></div>
+{% for e in events %}<div class="trow" style="grid-template-columns:130px 1fr 220px 40px;align-items:center">
+<a class="mono" href="/events/{{ e.event_id }}" style="color:var(--accent);font-weight:500;text-decoration:none">{{ e.event_id }}</a><span>{{ e.name or "" }}</span><span>{{ event_pill(e.status) }}</span><a href="/events/{{ e.event_id }}" aria-label="Open {{ e.event_id }}" style="color:var(--mute);text-decoration:none">→</a></div>{% endfor %}
+</div></div>
+{% else %}
+<div style="margin-top:12px;border:1.5px dashed var(--line);border-radius:12px;padding:28px;text-align:center" class="mute"><div style="font-weight:600;color:var(--ink)">No events yet</div><div class="small">Upload a guest list above and your first event appears here.</div></div>
+{% endif %}
+</section>
 {% endblock %}

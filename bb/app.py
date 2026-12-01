@@ -14,6 +14,7 @@ import openpyxl
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import config, content
@@ -30,6 +31,7 @@ SCOPE = "https://www.googleapis.com/auth/gmail.modify"
 def create_app(engine: Optional[Engine] = None) -> FastAPI:
     app = FastAPI(title="Basil & Brass headcount")
     state = {"engine": engine}
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
     def eng() -> Engine:
         if state["engine"] is None:
@@ -47,11 +49,21 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         if not creds or not hmac.compare_digest(creds.password.encode(), pw.encode()):
             raise HTTPException(401, "Password required", headers={"WWW-Authenticate": 'Basic realm="Basil & Brass"'})
 
+    def page(request: Request, name: str, active: str, ctx: Optional[dict] = None, status_code: int = 200):
+        latest = None
+        try:
+            row = eng().db.one("SELECT event_id FROM events ORDER BY uploaded_at DESC LIMIT 1")
+            latest = row["event_id"] if row else None
+        except Exception:  # noqa: BLE001
+            pass
+        data = {"active": active, "latest_event": latest}
+        data.update(ctx or {})
+        return templates.TemplateResponse(request, name, data, status_code=status_code)
+
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, _=Depends(admin)):
-        e = eng()
-        events = e.db.q("SELECT * FROM events ORDER BY uploaded_at DESC")
-        return templates.TemplateResponse(request, "home.html", {"events": events, "adapter": config.adapter()})
+        events = eng().db.q("SELECT * FROM events ORDER BY uploaded_at DESC")
+        return page(request, "home.html", "upload", {"events": events, "adapter": config.adapter()})
 
     @app.post("/upload", response_class=HTMLResponse)
     async def upload(request: Request, file: UploadFile = File(...), _=Depends(admin)):
@@ -68,13 +80,13 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
             elif running >= int(config.env("MAX_RUNNING_PUBLIC", "2")):
                 msg = "Open demo mode allows only 2 running events at a time. Wait for one to close."
             if msg:
-                return templates.TemplateResponse(request, "rejected.html",
-                                                  {"r": {"errors": [msg], "host_notified": False}}, status_code=422)
+                return page(request, "rejected.html", "upload",
+                            {"r": {"errors": [msg], "host_notified": False, "event_id": ""}}, 422)
         result = e.upload(data)
         if result["ok"]:
             e.tick()  # send the first emails straight away
             return RedirectResponse(f"/events/{result['event_id']}", status_code=303)
-        return templates.TemplateResponse(request, "rejected.html", {"r": result}, status_code=422)
+        return page(request, "rejected.html", "upload", {"r": result}, 422)
 
     @app.get("/events/{event_id}", response_class=HTMLResponse)
     def event_page(event_id: str, request: Request, _=Depends(admin)):
@@ -82,16 +94,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         ev = e.db.one("SELECT * FROM events WHERE event_id=?", (event_id,))
         if not ev:
             raise HTTPException(404, "No such event")
-        guests = e.db.q("SELECT * FROM guests WHERE event_id=? ORDER BY position", (event_id,))
-        for g in guests:
-            g["diet"] = json.loads(g["dietary"] or "{}")
-        outbox = e.db.q("SELECT * FROM outbox WHERE event_id=? ORDER BY created_at DESC LIMIT 100", (event_id,))
-        now = e.clock.now()
-        seats_yes = sum(1 + g["plus_ones"] for g in guests if g["status"] == "YES")
-        return templates.TemplateResponse(request, "event.html", {
-            "ev": ev, "guests": guests, "outbox": outbox, "now": now,
-            "errors": json.loads(ev["errors"]) if ev["errors"] else [], "seats_yes": seats_yes,
-            "remaining": max(0, (ev["deadline_at"] or now) - now) if ev["status"] == "RUNNING" else 0})
+        return page(request, "event.html", "event", event_context(e, ev))
 
     @app.get("/api/events/{event_id}")
     def event_json(event_id: str, _=Depends(admin)):
@@ -107,34 +110,39 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
 
     @app.get("/how-it-works", response_class=HTMLResponse)
     def how(request: Request):
-        return templates.TemplateResponse(request, "how.html", {"pipeline": content.PIPELINE})
+        return page(request, "how.html", "build", {"page": "how-it-works", "pipeline": content.PIPELINE,
+                                                   "spokes": content.SPOKES, "guards": content.GUARDS})
 
     @app.get("/requirements", response_class=HTMLResponse)
-    def requirements(request: Request):
+    def requirements(request: Request, status: str = "all"):
         counts = {k: sum(1 for r in content.REQUIREMENTS if r[2] == k) for k in content.STATUS}
-        return templates.TemplateResponse(request, "requirements.html", {
-            "rows": content.REQUIREMENTS, "status": content.STATUS, "counts": counts, "total": len(content.REQUIREMENTS)})
+        rows = content.REQUIREMENTS if status not in content.STATUS else [r for r in content.REQUIREMENTS if r[2] == status]
+        return page(request, "requirements.html", "build", {
+            "page": "requirements", "rows": rows, "status": content.STATUS, "counts": counts,
+            "total": len(content.REQUIREMENTS), "cur": status if status in content.STATUS else "all"})
 
     @app.get("/assessment", response_class=HTMLResponse)
     def assessment(request: Request):
-        return templates.TemplateResponse(request, "assessment.html", {"rubric": content.RUBRIC})
+        return page(request, "assessment.html", "build", {"page": "assessment", "rubric": content.RUBRIC,
+                                                          "open_items": content.OPEN_ITEMS})
 
     @app.get("/tests", response_class=HTMLResponse)
     def tests_page(request: Request):
-        return templates.TemplateResponse(request, "tests.html", {
-            "groups": content.TESTS, "live": content.LIVE_TESTS, "count": content.TEST_COUNT})
+        return page(request, "tests.html", "build", {"page": "tests", "groups": content.TEST_GROUPS,
+                                                     "live": content.LIVE_TESTS, "count": content.TEST_COUNT})
 
     @app.get("/assumptions", response_class=HTMLResponse)
     def assumptions(request: Request):
-        return templates.TemplateResponse(request, "assumptions.html", {"items": content.ASSUMPTIONS})
+        return page(request, "assumptions.html", "build", {"page": "assumptions", "groups": content.ASSUMPTION_GROUPS})
 
     @app.get("/build-log", response_class=HTMLResponse)
     def build_log(request: Request):
-        return templates.TemplateResponse(request, "buildlog.html", {"items": content.BUILD_LOG})
+        return page(request, "buildlog.html", "build", {"page": "build-log", "items": content.BUILD_LOG_TAGGED,
+                                                        "tag_cls": content.TAG_CLS, "tag_color": content.TAG_COLOR})
 
     @app.get("/under-the-hood", response_class=HTMLResponse)
     def under_the_hood(request: Request):
-        return templates.TemplateResponse(request, "hood.html", backend_snapshot(eng()))
+        return page(request, "hood.html", "build", dict(backend_snapshot(eng()), page="under-the-hood"))
 
     @app.get("/template.xlsx")
     def template():
@@ -171,7 +179,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         if config.env("ENABLE_GMAIL_SETUP") != "1":
             raise HTTPException(404, "Set ENABLE_GMAIL_SETUP=1 to use this page.")
         if not go:
-            return templates.TemplateResponse(request, "setup.html", {"uri": redirect_uri(request)})
+            return templates.TemplateResponse(request, "setup.html", {"uri": redirect_uri(request), "active": "", "latest_event": None})
         state_tok = secrets.token_urlsafe(24)
         url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
             "client_id": config.env("GOOGLE_CLIENT_ID"), "redirect_uri": redirect_uri(request), "response_type": "code",
@@ -191,7 +199,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
             "code": code, "client_id": config.env("GOOGLE_CLIENT_ID"), "client_secret": config.env("GOOGLE_CLIENT_SECRET"),
             "redirect_uri": redirect_uri(request), "grant_type": "authorization_code"}, timeout=20)
         tok = r.json().get("refresh_token") if r.status_code == 200 else None
-        resp = templates.TemplateResponse(request, "token.html", {"token": tok, "error": None if tok else r.text[:300]})
+        resp = templates.TemplateResponse(request, "token.html", {"token": tok, "error": None if tok else r.text[:300], "active": "", "latest_event": None})
         resp.headers["Cache-Control"] = "no-store"
         return resp
 
@@ -241,3 +249,54 @@ def backend_snapshot(e: Engine) -> dict:
                 "Reply reader": classifier, "Open demo mode": "on" if config.env("PUBLIC_ACCESS") == "1" else "off",
                 "Time scale": f"{config.time_scale():g}x", "Reminders / clarifications cap": f"{config.MAX_REMINDERS} / {config.MAX_CLARIFICATIONS}"},
     }
+
+
+def event_context(e: Engine, ev: dict) -> dict:
+    """Everything the event page shows, computed from the database (never by the model)."""
+    from .report import final_body
+    db = e.db
+    guests = db.q("SELECT * FROM guests WHERE event_id=? ORDER BY position", (ev["event_id"],))
+    for g in guests:
+        g["diet"] = json.loads(g["dietary"] or "{}")
+    outbox = [{"at": _t(o["created_at"]), "kind": o["kind"], "to": mask_email(o["to_email"]), "subject": o["subject"],
+               "status": o["status"]} for o in db.q("SELECT * FROM outbox WHERE event_id=? ORDER BY created_at DESC LIMIT 100", (ev["event_id"],))]
+    now = e.clock.now()
+    running = ev["status"] == "RUNNING"
+    seats_yes = sum(1 + g["plus_ones"] for g in guests if g["status"] == "YES")
+    replied = sum(1 for g in guests if g["status"] != "PENDING")
+    closed = ev["status"] in ("CLOSING", "CLOSED")
+    st = ev["status"]
+    stages = [
+        {"title": "Invited", "state": "done" if ev["started_at"] else "now", "when": f"{len(guests)} guests emailed" + (f" at {_t(ev['started_at'])}" if ev["started_at"] else "")},
+        {"title": "Replies coming in", "state": "done" if closed else ("now" if ev["started_at"] else "todo"), "when": f"{replied} of {len(guests)} have replied"},
+        {"title": "Window closes", "state": "done" if st == "CLOSED" else ("now" if st == "CLOSING" else "todo"), "when": (_t(ev["deadline_at"]) + " · seats decided here") if ev["deadline_at"] else "Starts with the first email"},
+        {"title": "Final headcount sent", "state": "done" if st == "CLOSED" else "todo", "when": "One email to the host"},
+    ]
+    if st == "RUNNING" and stages[1]["state"] == "now":
+        pass
+    vips = []
+    for g in guests:
+        if g["vip"] and ((running and g["status"] in ("PENDING", "UNCLEAR")) or (closed and g["final_status"] == "NO_REPLY")):
+            vips.append({"guest_id": g["guest_id"], "name": g["name"], "status": g["status"]})
+    ctx = {"ev": ev, "guests": guests, "outbox": outbox, "seats_yes": seats_yes, "stages": stages, "vips": vips,
+           "errors": json.loads(ev["errors"]) if ev["errors"] else [],
+           "remaining": max(0, (ev["deadline_at"] or now) - now) if running else 0,
+           "deadline_txt": _t(ev["deadline_at"]) if ev["deadline_at"] else "-",
+           "seat_blocks": [], "tally": [], "decide": [], "final_email": ""}
+    if closed:
+        seated = [g for g in guests if g["final_status"] == "ATTENDING"]
+        ctx["seat_blocks"] = [g["guest_id"] for g in seated for _ in range(g["final_seats"] or 0)]
+        count = lambda k: sum(1 for g in guests if g["final_status"] == k)
+        ctx["tally"] = [(len(seated), "attending parties"), (count("WAITLISTED"), "waitlisted"), (count("DECLINED"), "declined"), (count("NO_REPLY"), "no reply")]
+        ctx["final_email"] = final_body(guests, ev["total_headcount"] or 0)
+        left = ev["capacity"]
+        order = sorted([g for g in guests if g["status"] == "YES"], key=lambda g: (0 if g["vip"] else 1, g["reply_seq"], g["guest_id"]))
+        for g in order:
+            need = 1 + g["plus_ones"]
+            tag = " (VIP)" if g["vip"] else ""
+            if need <= left:
+                left -= need
+                ctx["decide"].append(f"{g['guest_id']}{tag} asked for {need} seat{'s' if need != 1 else ''}: seated. {left} left.")
+            else:
+                ctx["decide"].append(f"{g['guest_id']}{tag} needs {need} seat{'s' if need != 1 else ''} but only {left} remain: waitlisted and told so.")
+    return ctx

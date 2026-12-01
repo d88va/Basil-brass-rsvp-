@@ -1,20 +1,24 @@
-{% extends "base.html" %}{% block body %}
-<h1>How it works</h1>
-<p>Two rules run through everything. <b>The model only reads replies.</b> It turns "will bring my wife, I'm vegetarian" into a small structured record. Every count, seat, waitlist decision and email is ordinary code checked against the database. <b>The host decides the hard calls.</b> A silent VIP is not counted, and the host is told straight away.</p>
-<h2>What it is made of</h2>
-<div class="arch">
-<div class="node"><b>GitHub</b><span>holds the code; branch fresh-build</span></div>
-<div class="node"><b>Vercel</b><span>runs the FastAPI app on demand</span></div>
-<div class="node"><b>Neon Postgres</b><span>every event, guest, email and reply</span></div>
-<div class="node"><b>Gmail</b><span>sends invitations (SMTP), reads replies (IMAP)</span></div>
-<div class="node"><b>Gemini</b><span>reads one reply at a time, returns JSON</span></div>
-<div class="node"><b>GitHub Actions</b><span>calls /api/cron about every 5 minutes</span></div>
-</div>
-<h2>One event, start to finish</h2>
-<div class="flow">{% for n, d, f in pipeline %}<div class="step"><b>{{ n }}</b><div>{{ d }}<small>{{ f }}</small></div></div>{% endfor %}</div>
-<h2>The guard on every email</h2>
-<p>All outgoing mail goes through one function, <code>Mailer.send()</code>. It checks that the recipient is a guest on that event's roster or the host, adds the <code>[EVENT_ID]</code> subject prefix, refuses anyone who declined or opted out, enforces the caps (2 reminders, 1 clarification), and records the email under a unique key <i>before</i> sending so a retry can never send twice. The caterer cannot be reached because they are never on the allowlist.</p>
-<h2>Why a scheduler is needed</h2>
-<p>Vercel only runs code when a request arrives. Each call to <code>/api/cron</code> polls the inbox and ticks every 10 seconds for about 50 seconds, holding a database lease so two overlapping calls cannot double-work. Something must call it regularly; here it is a GitHub Actions job.</p>
-<p><a href="/under-the-hood">See it live: under the hood</a></p>
+{% extends "build_base.html" %}
+{% block main %}
+<section style="display:flex;flex-direction:column;gap:22px"><span class="eyebrow">How it works</span><h1 class="h1">Two rules run through everything</h1>
+<div class="grid-auto">
+<div class="card" style="padding:26px;display:flex;flex-direction:column;gap:10px;border-top:4px solid var(--accent)"><span class="pill p-ok" style="align-self:flex-start">Rule 1</span><h2 class="h2">The AI only reads replies</h2><p class="mute" style="margin:0">It turns "will bring my wife, I'm vegetarian" into a tiny record: yes, one plus-one, vegetarian. Every count, seat, timer and email decision is ordinary code checked against the database. The AI cannot send mail, change a number or reach the caterer.</p></div>
+<div class="card" style="padding:26px;display:flex;flex-direction:column;gap:10px;border-top:4px solid var(--brass)"><span class="pill p-brass" style="align-self:flex-start">Rule 2</span><h2 class="h2">The host decides the hard calls</h2><p class="mute" style="margin:0">A VIP who stays silent is not counted, and the host is told straight away. The system reports what it knows. It never decides for the host, and it never contacts the caterer.</p></div>
+</div></section>
+
+<section style="display:flex;flex-direction:column;gap:22px"><div style="display:flex;flex-direction:column;gap:8px"><h2 class="h2">What it is made of</h2><p class="mute" style="margin:0">One small web app sits in the middle. Everything else is a service it talks to.</p></div>
+<div style="display:flex;justify-content:center"><div class="card" style="padding:20px 28px;text-align:center;border:2px solid var(--accent);display:flex;flex-direction:column;gap:2px"><span class="h3">The app</span><span class="small mute">Python, FastAPI, running on Vercel when a request arrives</span></div></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">
+{% for name, link, what in spokes %}<div class="spoke"><span class="vline" style="height:26px"></span><span class="small mute mono" style="font-size:11px;padding:2px 8px;border:1px solid var(--line);border-radius:99px;background:var(--bg);white-space:nowrap">{{ link }}</span><span class="vline" style="height:14px"></span><div class="card" style="padding:16px;width:100%;display:flex;flex-direction:column;gap:6px;flex:1"><span class="h3" style="font-size:17px">{{ name }}</span><span class="small mute">{{ what }}</span></div></div>{% endfor %}
+</div></section>
+
+<section style="display:flex;flex-direction:column;gap:20px"><div style="display:flex;flex-direction:column;gap:8px"><h2 class="h2">One event, start to finish</h2><p class="mute" style="margin:0">Eight steps, each owned by one file of code.</p></div>
+<ol style="list-style:none;margin:0;padding:0">{% for n, d, f in pipeline %}<li class="step"><span class="num">{{ loop.index }}</span><div style="display:flex;flex-direction:column;gap:4px"><span class="h3">{{ n[2:] }}</span><span class="mute">{{ d }}</span><span class="mono small" style="color:var(--accent)">{{ f }}</span></div></li>{% endfor %}</ol></section>
+
+<section style="display:flex;flex-direction:column;gap:20px"><div style="display:flex;flex-direction:column;gap:8px"><h2 class="h2">The guard on every email</h2><p class="mute" style="margin:0">All outgoing mail goes through one function. Whatever the rest of the code does, these checks run.</p></div>
+<div class="card" style="padding:8px 26px">{% for t, b in guards %}<div style="display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span style="flex:0 0 24px;height:24px;border-radius:50%;background:var(--accent-tint);color:var(--accent);display:grid;place-items:center;font-size:13px;font-weight:700" aria-hidden="true">✓</span><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">{{ t }}</span><span class="small mute">{{ b }}</span></div></div>{% endfor %}</div></section>
+
+<section style="display:flex;flex-direction:column;gap:20px"><div style="display:flex;flex-direction:column;gap:8px"><h2 class="h2">Why a scheduler is needed</h2><p class="mute" style="margin:0">Vercel only runs code when a request arrives, so nothing happens between requests. A GitHub Actions job starts about every 5 minutes and calls the app five times in a row; each call polls the inbox and ticks every 10 seconds for about 50 seconds. A lock in the database stops two calls from doing the same work.</p></div>
+<div class="card" style="padding:22px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;gap:6px" role="img" aria-label="One scheduler run: five calls of about fifty seconds each">{% for c in ['call 1 · ~50 s','call 2','call 3','call 4','call 5'] %}<span style="flex:1;border-radius:8px;background:var(--accent-tint);color:var(--accent);padding:12px 6px;text-align:center;font-size:12px;font-weight:600;border:1px solid var(--accent)">{{ c }}</span>{% endfor %}</div><div class="small mute">One run, about 4 minutes of checking. If GitHub starts a run late, the window can close a few minutes after its deadline. A 1-minute pinger would tighten that.</div></div></section>
+<div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn" href="/under-the-hood">See it live: under the hood</a><a class="btn2" href="/requirements">Check the requirements</a></div>
 {% endblock %}

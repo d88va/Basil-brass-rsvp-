@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+{% set pages = [('how-it-works','How it works'),('under-the-hood','Under the hood'),('requirements','Requirements'),('assessment','Assessment'),('tests','Tests'),('assumptions','Assumptions'),('build-log','Build log')] %}
+<div class="wrap" style="display:flex;flex-wrap:wrap;gap:56px;padding-top:44px">
+<aside class="side" aria-label="Behind the build"><span class="eyebrow" style="padding:0 12px 8px">Behind the build</span>
+{% for slug, label in pages %}<a class="sl {{ 'on' if slug == page }}" href="/{{ slug }}" {{ 'aria-current=page' if slug == page }}>{{ label }}</a>{% endfor %}</aside>
+<main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:44px">{% block main %}{% endblock %}</main>
+</div>
+{% endblock %}

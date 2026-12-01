@@ -1,11 +1,10 @@
-{% extends "base.html" %}{% block body %}
-<h1>Self-assessment</h1>
-<p class="mute">My own honest read of the build against what the brief asks for. This is not the official MESA marking rubric; no scores are invented, only Strong, Good or Gaps with the reason.</p>
-<table><tr><th>Criterion</th><th>Level</th><th>Why</th></tr>
-{% for c, lvl, why in rubric %}<tr><td>{{ c }}</td><td class="{{ 's-partial' if lvl == 'Gaps' else ('s-live' if lvl == 'Strong' else '') }}">{{ lvl }}</td><td>{{ why }}</td></tr>{% endfor %}</table>
-<h2>Open items</h2>
-<ul><li>Set Vercel's production branch to <code>fresh-build</code> so a push to <code>main</code> cannot replace the live site.</li>
-<li>Confirm the GitHub Actions job runs green, or use a 1-minute pinger for tighter timing.</li>
-<li>Run a multi-guest live test: reminders, waitlist, opt-out and a silent VIP with real email.</li>
-<li>Turn off open demo mode (<code>PUBLIC_ACCESS</code>) when the demo ends.</li></ul>
+{% extends "build_base.html" %}
+{% block main %}
+<section style="display:flex;flex-direction:column;gap:14px"><span class="eyebrow">Self-assessment</span><h1 class="h1">An honest read of the build</h1><p class="lead">My own view against what the brief asks for. This is not the official MESA marking rubric, and no scores are invented: each criterion is Strong, Good or Gaps, with the reason.</p>
+<div style="display:flex;gap:18px;flex-wrap:wrap" class="small"><span style="display:flex;gap:8px;align-items:center"><span class="pill p-ok">Strong</span>built and checked</span><span style="display:flex;gap:8px;align-items:center"><span class="pill p-info">Good</span>works, with a stated limit</span><span style="display:flex;gap:8px;align-items:center"><span class="pill p-warn">Gaps</span>needs follow-up</span></div></section>
+<section class="grid-auto">
+{% for c, lvl, why in rubric %}{% set cls = {'Strong':'p-ok','Good':'p-info','Gaps':'p-warn'}[lvl] %}{% set segs = {'Strong':('var(--accent)','var(--accent)','var(--accent)'),'Good':('var(--slate)','var(--slate)','var(--line)'),'Gaps':('var(--rust)','var(--line)','var(--line)')}[lvl] %}
+<article class="card" style="padding:22px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><h2 class="h3">{{ c }}</h2><span class="pill {{ cls }}">{{ lvl }}</span></div><div style="display:flex;gap:4px" role="img" aria-label="{{ lvl }}">{% for sg in segs %}<span style="flex:1;height:6px;border-radius:99px;background:{{ sg }}"></span>{% endfor %}</div><p class="small mute" style="margin:0">{{ why }}</p></article>{% endfor %}
+</section>
+<section style="display:flex;flex-direction:column;gap:16px"><h2 class="h2">Open items</h2><div class="card" style="padding:6px 24px">{% for t, b in open_items %}<div style="display:flex;gap:14px;padding:16px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span style="flex:0 0 22px;height:22px;border-radius:6px;border:1.5px solid var(--line)" aria-hidden="true"></span><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">{{ t }}</span><span class="small mute">{{ b }}</span></div></div>{% endfor %}</div></section>
 {% endblock %}

@@ -1,6 +1,17 @@
-{% extends "base.html" %}{% block body %}
-<h1>This file can't be used yet</h1>
-<p>Nothing was sent to any guest.{% if r.host_notified %} The host has been emailed this list of problems.{% else %} No usable host email was found, so nobody was emailed.{% endif %}</p>
-<ul>{% for e in r.errors %}<li>{{ e }}</li>{% endfor %}</ul>
-<p><a href="/">Fix the file and upload again</a></p>
+{% extends "base.html" %}
+{% block content %}
+<section class="wrap" style="padding-top:64px;max-width:860px">
+<span class="pill p-warn"><span class="dot-ring"></span>Not started</span>
+<h1 class="h1" style="margin-top:16px">This file can't be used yet</h1>
+<p class="lead" style="margin-top:14px">Nothing was sent to any guest.{% if r.host_notified %} The host has been emailed this list of problems so they can fix the file and try again.{% else %} No usable host email was found, so nobody was emailed.{% endif %}</p>
+<div class="card" style="margin-top:36px;padding:8px 26px 14px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0 6px;flex-wrap:wrap"><h2 class="h3">What to fix</h2><span class="small mute">{{ r.errors|length }} problem{{ '' if r.errors|length == 1 else 's' }} found</span></div>
+{% for e in r.errors %}<div style="display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line);align-items:flex-start"><span style="flex:0 0 26px;height:26px;border-radius:50%;background:var(--rust-tint);color:var(--rust);display:grid;place-items:center;font-weight:700;font-size:14px" aria-hidden="true">!</span><span style="font-weight:500">{{ e }}</span></div>{% endfor %}
+</div>
+<div style="margin-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
+<div class="card" style="padding:20px;display:flex;flex-direction:column;gap:8px"><span class="eyebrow">Guests</span><span style="font-weight:600">Nothing sent</span><span class="small mute">No invitation, reminder or notice goes out while the file has problems.</span></div>
+<div class="card" style="padding:20px;display:flex;flex-direction:column;gap:8px"><span class="eyebrow">Host</span><span style="font-weight:600">{{ 'Email sent' if r.host_notified else 'Nobody to email' }}</span><span class="small mute">{{ 'Subject: [' ~ r.event_id ~ '] Guest list could not be processed.' if r.host_notified else 'If no usable host address is found, nobody can be emailed and the errors show here only.' }}</span></div>
+</div>
+<div style="margin-top:32px;display:flex;gap:12px;flex-wrap:wrap"><a class="btn" href="/">Fix the file and upload again</a><a class="btn2" href="/template.xlsx">Download the template</a></div>
+</section>
 {% endblock %}

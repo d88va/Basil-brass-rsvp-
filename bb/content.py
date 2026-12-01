@@ -91,7 +91,7 @@ PIPELINE = [
 ]
 
 TESTS = [
-    ("Upload and access", ["test_app.py::test_upload_page_flow", "test_app.py::test_cron_needs_secret", "test_app.py::test_password_required_for_real_adapter", "test_app.py::test_public_mode_no_password_and_caps", "test_app.py::test_explanation_pages_and_masking"]),
+    ("Upload and access", ["test_app.py::test_upload_page_flow", "test_app.py::test_cron_needs_secret", "test_app.py::test_password_required_for_real_adapter", "test_app.py::test_public_mode_no_password_and_caps", "test_app.py::test_explanation_pages_and_masking", "test_app.py::test_event_page_running_and_closed", "test_app.py::test_requirements_filter_and_static"]),
     ("Reading replies", ["test_classify.py::test_keywords", "test_classify.py::test_injection_cannot_leave_schema", "test_classify.py::test_quoted_history_stripped"]),
     ("Event flow and rules", ["test_engine.py::test_everyone_gets_one_first_email_with_event_prefix", "test_engine.py::test_invalid_file_emails_host_only", "test_engine.py::test_missing_host_email_sends_nothing", "test_engine.py::test_reminders_capped_at_two_and_timed_from_last_email", "test_engine.py::test_declined_and_opted_out_never_emailed_again", "test_engine.py::test_maybe_gets_one_clarification_then_counts_as_not_attending", "test_engine.py::test_full_flow_final_email_and_escalation", "test_engine.py::test_window_closes_within_a_minute_of_deadline", "test_engine.py::test_late_reply_ignored_and_stranger_ignored", "test_engine.py::test_send_failure_is_retried_not_duplicated", "test_engine.py::test_injection_in_reply_only_changes_classification", "test_engine.py::test_duplicate_upload_rejected_and_reupload_after_failure_ok"]),
     ("Gmail connection", ["test_imap.py::test_poll_and_ack", "test_imap.py::test_make_transport_prefers_app_password", "test_imap.py::test_own_address_mail_is_ignored"]),
@@ -107,3 +107,53 @@ LIVE_TESTS = [
 
 TEST_COUNT = sum(len(v) for _, v in TESTS)
 RUBRIC = [(a, b, c.replace("{TESTS}", str(TEST_COUNT))) for a, b, c in RUBRIC]
+
+
+def humanize(name: str) -> str:
+    base = name.split("::")[-1].removeprefix("test_") if hasattr(str, "removeprefix") else name.split("::")[-1][5:]
+    base = base.replace("_", " ")
+    return base[:1].upper() + base[1:]
+
+
+TEST_GROUPS = [(g, [humanize(n) for n in names]) for g, names in TESTS]
+
+SPOKES = [
+    ("Host (browser)", "uploads, watches", "Uploads the Excel file and follows progress on one page."),
+    ("Neon Postgres", "stores", "Every event, guest, email sent and reply received. The app keeps no memory of its own."),
+    ("Gmail", "SMTP send, IMAP read", "Sends invitations and reads replies, using an app password."),
+    ("Gemini", "one reply in, JSON out", "Reads a single reply and returns yes, no, unclear or opt-out, plus-ones and dietary needs."),
+    ("GitHub", "deploys, calls /api/cron", "Holds the code. GitHub Actions wakes the app about every 5 minutes."),
+]
+
+GUARDS = [
+    ("Recipient allowlist", "Only a guest on that event's roster, or the host. The caterer is never on the list, so cannot be reached."),
+    ("Event ID in every subject", "Every subject starts with [EVENT_ID] so threads are easy to find."),
+    ("No mail to anyone who declined", "A guest who declined or opted out is never emailed again, for any reason."),
+    ("Caps", "At most 2 reminders and 1 clarifying question per guest."),
+    ("Bad file means host only", "If validation failed, only the host hears. No guest email, no timers."),
+    ("Recorded before it is sent", "Each email gets a unique key first, so a retry or restart can never send it twice."),
+]
+
+OPEN_ITEMS = [
+    ("Set the production branch to fresh-build", "In Vercel: Settings, Git, Production Branch. Until then a push to main overwrites the live site."),
+    ("Confirm the GitHub Actions job runs green", "Actions tab, pick tick, Run workflow. Or use a 1-minute pinger for tighter timing."),
+    ("Run a multi-guest live test", "Reminders, waitlist, opt-out and a silent VIP, with real email to plus-addresses of one inbox."),
+    ("Turn off open demo mode", "Delete the PUBLIC_ACCESS variable when the demo ends so the password gate returns."),
+]
+
+ASSUMPTION_GROUPS = [
+    ("The file", ASSUMPTIONS[0:2]),
+    ("Timing", [ASSUMPTIONS[2], ASSUMPTIONS[3], ASSUMPTIONS[11]]),
+    ("Reading replies", [ASSUMPTIONS[4], ASSUMPTIONS[5], ASSUMPTIONS[8], ASSUMPTIONS[9]]),
+    ("Seating and the final email", [ASSUMPTIONS[6], ASSUMPTIONS[7], ASSUMPTIONS[10]]),
+]
+
+LOG_TAGS = {
+    "Stack": "Decision", "Core logic first": "Built", "Gemini key kept off disk": "Decision",
+    "Neon and Vercel connected": "Built", "Bug found live: 500 errors": "Problem, fixed",
+    "Google OAuth replaced by app password": "Decision", "Open demo mode": "Decision",
+    "Live end-to-end test": "Test", "Incident: main overwrote the site": "Problem, fixed", "Scheduler": "Built",
+}
+TAG_CLS = {"Decision": "p-info", "Built": "p-ok", "Test": "p-brass", "Problem, fixed": "p-warn"}
+TAG_COLOR = {"Decision": "var(--slate)", "Built": "var(--accent)", "Test": "var(--brass)", "Problem, fixed": "var(--rust)"}
+BUILD_LOG_TAGGED = [(t, b, LOG_TAGS.get(t, "Built")) for t, b in BUILD_LOG]

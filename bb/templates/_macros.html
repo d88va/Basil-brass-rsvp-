@@ -1,0 +1,28 @@
+{# status -> pill #}
+{% macro pill(text, kind) -%}
+{%- set m = {'ok':('p-ok','dot'),'info':('p-info','dot'),'wait':('p-info','dot-ring'),'brass':('p-brass','dot-half'),'warn':('p-warn','dot-ring'),'half':('p-info','dot-half')} -%}
+<span class="pill {{ m[kind][0] }}"><span class="{{ m[kind][1] }}"></span>{{ text }}</span>
+{%- endmacro %}
+{% macro guest_pill(status, vip=false) -%}
+{%- if status == 'YES' %}{{ pill('YES','ok') }}
+{%- elif status == 'NO' %}{{ pill('NO','info') }}
+{%- elif status == 'OPTED_OUT' %}{{ pill('OPTED OUT','info') }}
+{%- elif status == 'UNCLEAR' %}{{ pill('UNCLEAR','brass') }}
+{%- else %}{{ pill('PENDING','warn' if vip else 'wait') }}{% endif -%}
+{%- endmacro %}
+{% macro final_pill(status) -%}
+{%- if status == 'ATTENDING' %}{{ pill('ATTENDING','ok') }}
+{%- elif status == 'DECLINED' %}{{ pill('DECLINED','info') }}
+{%- elif status == 'WAITLISTED' %}{{ pill('WAITLISTED','brass') }}
+{%- elif status == 'NO_REPLY' %}{{ pill('NO_REPLY','warn') }}
+{%- else %}<span class="mute">Decided at close</span>{% endif -%}
+{%- endmacro %}
+{% macro event_pill(status) -%}
+{%- if status == 'RUNNING' %}{{ pill('RUNNING','half') }}
+{%- elif status == 'CLOSING' %}{{ pill('CLOSING','brass') }}
+{%- elif status == 'CLOSED' %}{{ pill('CLOSED','ok') }}
+{%- else %}{{ pill(status,'warn') }}{% endif -%}
+{%- endmacro %}
+{% macro mail_pill(status) -%}
+<span class="pill {{ 'p-ok' if status == 'sent' else ('p-warn' if status in ('failed','unknown') else 'p-info') }}">{{ status }}</span>
+{%- endmacro %}

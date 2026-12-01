@@ -1,17 +1,25 @@
-{% extends "base.html" %}{% block body %}
-<meta http-equiv="refresh" content="10">
-<h1>Under the hood</h1>
-<p class="mute">What the system is doing right now, read from the database. Refreshes every 10 seconds. Guest emails are masked and no message text is shown.</p>
-<h2>Configuration</h2>
-<div class="kv">{% for k, v in cfg.items() %}<span>{{ k }}</span><span>{{ v }}</span>{% endfor %}</div>
-<h2>Activity</h2>
-<div class="kv"><span>Scheduler running now</span><span>{{ "yes" if scheduler_running else "no" }}</span><span>Last email sent</span><span>{{ last_sent }}</span><span>Last reply received</span><span>{{ last_msg }}</span><span>Replies stored / waiting</span><span>{{ messages_total }} / {{ messages_pending }}</span></div>
-<h2>Counts</h2>
-<div class="kv"><span>Events</span><span>{% for k, v in events.items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% else %}none{% endfor %}</span>
-<span>Guests</span><span>{% for k, v in guests.items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% else %}none{% endfor %}</span>
-<span>Emails</span><span>{% for k, v in outbox.items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% else %}none{% endfor %}</span></div>
-<h2>Latest emails</h2>
-<table><tr><th>Time</th><th>Event</th><th>Kind</th><th>To</th><th>Status</th></tr>{% for m in mails %}<tr><td>{{ m.at }}</td><td>{{ m.event }}</td><td>{{ m.kind }}</td><td>{{ m.to }}</td><td>{{ m.status }}</td></tr>{% else %}<tr><td colspan="5" class="mute">None yet.</td></tr>{% endfor %}</table>
-<h2>Latest replies and how they were read</h2>
-<table><tr><th>Time</th><th>Event</th><th>From</th><th>Read as</th><th>Plus-ones</th><th>Read by</th></tr>{% for m in msgs %}<tr><td>{{ m.at }}</td><td>{{ m.event }} {{ m.guest }}</td><td>{{ m.from }}</td><td>{{ m.attendance }}</td><td>{{ m.plus_ones }}</td><td>{{ m.via }}</td></tr>{% else %}<tr><td colspan="6" class="mute">None yet.</td></tr>{% endfor %}</table>
+{% extends "build_base.html" %}{% from "_macros.html" import pill, mail_pill %}
+{% block head %}<meta http-equiv="refresh" content="10">{% endblock %}
+{% block main %}
+<section style="display:flex;flex-direction:column;gap:14px"><span class="eyebrow">Under the hood</span><h1 class="h1">What the system is doing right now</h1>
+<p class="lead">Read straight from the database and refreshed every 10 seconds. Guest emails are masked and no message text is shown, because this page is open to anyone with the link.</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap"><span class="pill p-ok"><span class="dot"></span>Live from the database</span><span class="pill p-info"><span class="dot"></span>Refreshes every 10 s</span><span class="pill p-brass"><span class="dot"></span>Emails masked</span></div></section>
+<section class="statgrid">
+<div class="card" style="padding:20px;display:flex;flex-direction:column;gap:6px;{{ '' if scheduler_running else 'border-color:var(--rust)' }}"><span class="eyebrow">Scheduler</span>{% if scheduler_running %}<span style="font-weight:600;color:var(--accent);display:flex;align-items:center;gap:8px"><span class="dot"></span>Running now</span><span class="small mute">A cycle is polling the inbox and ticking.</span>{% else %}<span style="font-weight:600;color:var(--rust);display:flex;align-items:center;gap:8px"><span class="dot-ring"></span>Idle right now</span><span class="small mute">Nothing has called /api/cron in the last minute. Replies wait until it runs.</span>{% endif %}</div>
+<div class="card" style="padding:20px;display:flex;flex-direction:column;gap:6px"><span class="eyebrow">Last email sent</span><span class="serif" style="font-size:22px">{{ last_sent }}</span></div>
+<div class="card" style="padding:20px;display:flex;flex-direction:column;gap:6px"><span class="eyebrow">Last reply received</span><span class="serif" style="font-size:22px">{{ last_msg }}</span></div>
+<div class="card" style="padding:20px;display:flex;flex-direction:column;gap:6px"><span class="eyebrow">Replies stored / waiting</span><span class="serif" style="font-size:22px">{{ messages_total }} / {{ messages_pending }}</span></div>
+</section>
+<section style="display:flex;flex-direction:column;gap:18px"><h2 class="h2">Counts</h2><div class="grid-auto">
+{% for title, d in [('Events', events), ('Guests', guests), ('Emails by kind and status', outbox)] %}<div class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px"><span class="eyebrow">{{ title }}</span><div style="display:flex;flex-wrap:wrap;gap:8px">{% for k, v in d.items() %}<span class="pill p-info" style="font-size:13px;padding:4px 12px">{{ k }}: <b>{{ v }}</b></span>{% else %}<span class="small mute">None yet</span>{% endfor %}</div></div>{% endfor %}
+</div></section>
+<section style="display:flex;flex-direction:column;gap:18px"><h2 class="h2">Configuration</h2><div class="card" style="padding:6px 24px">{% for k, v in cfg.items() %}<div class="kv2"><span class="mute">{{ k }}</span><span style="font-weight:500">{{ v }}</span></div>{% endfor %}</div></section>
+<section style="display:flex;flex-direction:column;gap:6px"><h2 class="h2">Latest emails</h2><div class="scroll-x"><div style="min-width:640px">
+<div class="trow thead" style="grid-template-columns:150px 100px 130px 1fr 80px"><span>Time</span><span>Event</span><span>Kind</span><span>To (masked)</span><span>Status</span></div>
+{% for m in mails %}<div class="trow" style="grid-template-columns:150px 100px 130px 1fr 80px;align-items:center"><span class="small mute">{{ m.at }}</span><span class="mono small">{{ m.event }}</span><span class="mono small">{{ m.kind }}</span><span class="small">{{ m.to }}</span><span>{{ mail_pill(m.status) }}</span></div>{% else %}<div class="trow small mute">None yet.</div>{% endfor %}
+</div></div></section>
+<section style="display:flex;flex-direction:column;gap:6px"><h2 class="h2">Latest replies, and how they were read</h2><p class="mute" style="margin:0 0 8px">The reader column shows which model understood each reply: a Gemini model name, or "keyword" when the offline fallback was used. A dash means it was read before this tracking existed, or was ignored.</p><div class="scroll-x"><div style="min-width:760px">
+<div class="trow thead" style="grid-template-columns:150px 150px 1.4fr 100px 80px 150px"><span>Time</span><span>Event</span><span>From (masked)</span><span>Read as</span><span>Plus-ones</span><span>Reader</span></div>
+{% for m in msgs %}<div class="trow" style="grid-template-columns:150px 150px 1.4fr 100px 80px 150px;align-items:center"><span class="small mute">{{ m.at }}</span><span class="small">{{ m.event }} {{ m.guest }}</span><span class="small">{{ m.from }}</span><span>{% if m.attendance == '-' %}{{ pill('ignored','info') }}{% else %}{{ pill(m.attendance,'ok' if m.attendance == 'yes' else 'brass') }}{% endif %}</span><span class="small">{{ m.plus_ones }}</span><span class="small mono">{{ m.via }}</span></div>{% else %}<div class="trow small mute">None yet.</div>{% endfor %}
+</div></div><p class="small mute" style="margin-top:12px">Replies from addresses that are not on a roster, such as Google security notices, are stored but ignored: they never change a count.</p></section>
 {% endblock %}

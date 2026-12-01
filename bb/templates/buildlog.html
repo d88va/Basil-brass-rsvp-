@@ -1,5 +1,6 @@
-{% extends "base.html" %}{% block body %}
-<h1>Build log</h1>
-<p class="mute">What was built, in order, including what went wrong and how it was fixed.</p>
-<div class="flow">{% for t, d in items %}<div class="step"><b>{{ t }}</b><div>{{ d }}</div></div>{% endfor %}</div>
+{% extends "build_base.html" %}
+{% block main %}
+<section style="display:flex;flex-direction:column;gap:14px"><span class="eyebrow">Build log</span><h1 class="h1">What was built, and what went wrong</h1><p class="lead">In order, including the problems found on the live site and how each was fixed.</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap"><span class="pill p-info">Decision</span><span class="pill p-ok">Built</span><span class="pill p-brass">Test</span><span class="pill p-warn">Problem, fixed</span></div></section>
+<ol class="tl">{% for t, b, tag in items %}<li><div class="rail"><span class="node" style="background:{{ tag_color[tag] }};box-shadow:0 0 0 1.5px {{ tag_color[tag] }}"></span><span class="line"></span></div><div style="padding-bottom:30px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 class="h3">{{ t }}</h2><span class="pill {{ tag_cls[tag] }}">{{ tag }}</span></div><p class="mute" style="margin:0;max-width:640px">{{ b }}</p></div></li>{% endfor %}</ol>
 {% endblock %}

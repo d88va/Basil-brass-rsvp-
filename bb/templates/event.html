@@ -1,20 +1,65 @@
-{% extends "base.html" %}{% block body %}
-{% if ev.status == "RUNNING" %}<meta http-equiv="refresh" content="10">{% endif %}
-<p class="mute"><a href="/">All events</a></p>
-<h1>{{ ev.name or ev.event_id }} <span class="pill">{{ ev.status }}</span></h1>
-{% if ev.status == "VALIDATION_FAILED" %}<p>This file failed validation. Nothing was sent to guests.</p><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
-{% else %}
-<div class="stats">
-<div><b>{{ ev.total_headcount if ev.total_headcount is not none else seats_yes }}</b><span class="mute">{{ "final headcount" if ev.total_headcount is not none else "yes so far (provisional)" }}</span></div>
-<div><b>{{ ev.capacity }}</b><span class="mute">venue capacity</span></div>
-{% if ev.status == "RUNNING" %}<div><b>{{ (remaining // 60)|int }}m</b><span class="mute">until window closes</span></div>{% endif %}
+{% extends "base.html" %}{% from "_macros.html" import event_pill, guest_pill, final_pill, mail_pill %}
+{% block head %}{% if ev.status in ('RUNNING','CLOSING') %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}
+{% block content %}
+<section class="wrap" style="padding-top:36px">
+<a href="/" class="small mute" style="text-decoration:none">← All events</a>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:12px">
+<div style="display:flex;flex-direction:column;gap:6px"><span class="eyebrow mono" style="letter-spacing:.04em">{{ ev.event_id }}</span><h1 class="h1" style="font-size:40px">{{ ev.name or ev.event_id }}</h1></div>
+<div style="font-size:13px">{{ event_pill(ev.status) }}{% if ev.status == 'RUNNING' %} <span class="small mute">refreshes every 10 s</span>{% endif %}</div>
 </div>
-<table><tr><th>ID</th><th>Guest</th><th>Reply</th><th>Plus-ones</th><th>Dietary</th><th>Final</th></tr>
-{% for g in guests %}<tr><td>{{ g.guest_id }}</td><td>{{ g.name }}{% if g.vip %} <span class="pill">VIP</span>{% endif %}</td>
-<td>{{ g.status }}{% if g.reminders %} <span class="mute">· {{ g.reminders }} reminder(s)</span>{% endif %}</td><td>{{ g.plus_ones }}</td>
-<td>{% for k,v in g.diet.items() %}{{ k }} ×{{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
-<td>{{ g.final_status or "" }}{% if g.final_seats %} | {{ g.final_seats }}{% endif %}</td></tr>{% endfor %}</table>
-<h2>Email log</h2>
-<table><tr><th>Kind</th><th>To</th><th>Subject</th><th>Status</th></tr>
-{% for o in outbox %}<tr><td>{{ o.kind }}</td><td>{{ o.to_email }}</td><td>{{ o.subject }}</td><td>{{ o.status }}</td></tr>{% endfor %}</table>
-{% endif %}{% endblock %}
+
+{% if ev.status == 'VALIDATION_FAILED' %}
+<div class="card" style="margin-top:28px;padding:8px 26px 14px"><div style="padding:16px 0 6px"><h2 class="h3">This file failed validation. Nothing was sent to guests.</h2></div>
+{% for e in errors %}<div style="display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line)"><span style="flex:0 0 26px;height:26px;border-radius:50%;background:var(--rust-tint);color:var(--rust);display:grid;place-items:center;font-weight:700;font-size:14px" aria-hidden="true">!</span><span>{{ e }}</span></div>{% endfor %}</div>
+{% else %}
+
+<div class="card" style="margin-top:28px;padding:24px 26px"><ol class="timeline">
+{% for s in stages %}<li style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px"><span class="tdot {{ s.state }}">{{ '✓' if s.state == 'done' else loop.index }}</span><span class="tline {{ 'done' if s.state == 'done' }}"></span></div><span style="font-weight:600">{{ s.title }}</span><span class="small mute">{{ s.when }}</span></li>{% endfor %}
+</ol></div>
+
+{% if ev.status == 'CLOSED' or ev.status == 'CLOSING' %}
+<div class="card" style="margin-top:20px;padding:36px;display:flex;flex-wrap:wrap;gap:40px;align-items:center">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eyebrow">Final headcount, including plus-ones</span><span class="serif" style="font-size:110px;line-height:1;letter-spacing:-.03em;color:var(--accent)">{{ ev.total_headcount }}</span><span class="mute">of {{ ev.capacity }} seats{{ ' · the venue is full' if ev.total_headcount >= ev.capacity }}</span></div>
+<div style="flex:1 1 360px;display:flex;flex-direction:column;gap:16px">
+<div class="seatbar" role="img" aria-label="{{ ev.total_headcount }} of {{ ev.capacity }} seats filled">{% for s in seat_blocks %}<span class="seat" style="background:{{ 'var(--brass)' if loop.index0 % 2 else 'var(--accent)' }}">{{ s }}</span>{% endfor %}{% if ev.capacity - ev.total_headcount > 0 %}<span class="seat" style="background:var(--line);color:var(--mute);flex:{{ ev.capacity - ev.total_headcount }}">{{ ev.capacity - ev.total_headcount }} free</span>{% endif %}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:14px">{% for n, l in tally %}<div><div class="serif" style="font-size:30px;line-height:1.1">{{ n }}</div><div class="small mute">{{ l }}</div></div>{% endfor %}</div>
+</div></div>
+{% else %}
+<div class="statgrid" style="margin-top:20px">
+<div class="card" style="padding:22px"><div class="eyebrow">Yes so far (provisional)</div><div class="big">{{ seats_yes }}</div><div class="small mute">seats including plus-ones. Seating is decided at close.</div></div>
+<div class="card" style="padding:22px"><div class="eyebrow">Venue capacity</div><div class="big">{{ ev.capacity }}</div><div style="height:8px;border-radius:99px;background:var(--line);margin-top:10px;overflow:hidden"><div style="width:{{ [100, (seats_yes * 100 // ev.capacity)]|min }}%;height:100%;background:var(--accent)"></div></div><div class="small mute" style="margin-top:6px">{{ [0, ev.capacity - seats_yes]|max }} seats still open</div></div>
+<div class="card" style="padding:22px"><div class="eyebrow">Window closes in</div><div class="big">{{ (remaining // 60)|int }}<span style="font-size:24px"> min</span></div><div class="small mute">at {{ deadline_txt }}</div></div>
+</div>
+{% endif %}
+
+{% for v in vips %}<div class="callout" style="margin-top:20px"><span class="bang" aria-hidden="true">!</span><div style="display:flex;flex-direction:column;gap:4px"><span style="font-weight:600">Your call: {{ v.guest_id }} {{ v.name }} (VIP) {{ 'has not replied' if v.status == 'PENDING' else 'gave an unclear answer' }}</span><span class="small">{% if ev.status == 'RUNNING' %}If still silent when the window closes, they are not counted and you get an <span class="mono">ESCALATION [{{ v.guest_id }}]</span> email straight away. The system reports; you decide.{% else %}They are not in the headcount. You were emailed <span class="mono">ESCALATION [{{ v.guest_id }}]</span> when the window closed. If you hold a seat, tell the caterer yourself: the system never contacts the caterer.{% endif %}</span></div></div>{% endfor %}
+
+{% if ev.status in ('CLOSED','CLOSING') %}
+<div style="margin-top:40px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<div class="card" style="flex:1 1 440px;overflow:hidden"><div style="padding:16px 22px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px"><span class="eyebrow">Email sent to the host</span><span class="mono small">Subject: [{{ ev.event_id }}] Final headcount</span></div><pre class="mono" style="margin:0;padding:22px;font-size:14px;line-height:1.7;white-space:pre-wrap;background:var(--bg)">{{ final_email }}</pre></div>
+<div style="flex:1 1 400px;display:flex;flex-direction:column;gap:16px"><h2 class="h2">How the seats were decided</h2><p class="mute" style="margin:0">Plain code, not the AI. A party (guest plus plus-ones) is seated whole or waitlisted whole.</p>
+{% for d in decide %}<div class="card" style="padding:14px 18px;display:flex;gap:14px;align-items:flex-start"><span class="num" style="font-size:22px">{{ loop.index }}</span><span class="small">{{ d }}</span></div>{% else %}<div class="small mute">Nobody said yes, so no seats were needed.</div>{% endfor %}</div>
+</div>
+{% endif %}
+
+<h2 class="h2" style="margin-top:56px">Guests</h2>
+<div class="scroll-x"><div style="min-width:820px">
+<div class="trow thead" style="grid-template-columns:70px 1.4fr 170px 90px 1.2fr 150px"><span>ID</span><span>Guest</span><span>Reply</span><span>Plus-ones</span><span>Dietary</span><span>Final</span></div>
+{% for g in guests %}<div class="trow" style="grid-template-columns:70px 1.4fr 170px 90px 1.2fr 150px;align-items:center">
+<span class="mono small">{{ g.guest_id }}</span>
+<span style="font-weight:500">{{ g.name }}{% if g.vip %} <span class="pill p-brass" style="margin-left:6px">VIP</span>{% endif %}</span>
+<span>{{ guest_pill(g.status, g.vip) }}{% if g.reminders %}<span class="small mute" style="display:block;margin-top:3px">{{ g.reminders }} reminder{{ '' if g.reminders == 1 else 's' }}</span>{% endif %}{% if g.clarifications %}<span class="small mute" style="display:block">1 question asked</span>{% endif %}</span>
+<span>{{ g.plus_ones }}</span>
+<span class="small">{% for k, v in g.diet.items() %}{{ k }} ×{{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+<span>{{ final_pill(g.final_status) }}{% if g.final_seats %} <span class="mono small">| {{ g.final_seats }}</span>{% endif %}</span></div>{% endfor %}
+</div></div>
+
+<h2 class="h2" style="margin-top:56px">Email log</h2>
+<div class="scroll-x"><div style="min-width:760px">
+<div class="trow thead" style="grid-template-columns:150px 120px 1fr 1.6fr 90px"><span>Time</span><span>Kind</span><span>To</span><span>Subject</span><span>Status</span></div>
+{% for m in outbox %}<div class="trow" style="grid-template-columns:150px 120px 1fr 1.6fr 90px;align-items:center"><span class="small mute">{{ m.at }}</span><span class="mono small">{{ m.kind }}</span><span class="small">{{ m.to }}</span><span class="small">{{ m.subject }}</span><span>{{ mail_pill(m.status) }}</span></div>{% else %}<div class="trow small mute">No emails yet.</div>{% endfor %}
+</div></div>
+<p class="small mute" style="margin-top:14px">Status meanings: <b>sent</b> delivered to Gmail · <b>failed</b> will be retried · <b>unknown</b> the system stopped mid-send; it is never resent, so check the host inbox.</p>
+{% endif %}
+</section>
+{% endblock %}

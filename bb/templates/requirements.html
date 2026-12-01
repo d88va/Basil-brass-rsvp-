@@ -1,6 +1,14 @@
-{% extends "base.html" %}{% block body %}
-<h1>Requirements, one by one</h1>
-<p class="mute">Every requirement from the Basil &amp; Brass problem statement, with where it lives in the code and how it was checked. Status is stated plainly: <span class="s-live">{{ counts.live }} verified live</span>, {{ counts.tests }} covered by automated tests, <span class="s-partial">{{ counts.partial }} partial</span> (of {{ total }}).</p>
-<table><tr><th>Area</th><th>Requirement</th><th>Status</th><th>Code and evidence</th></tr>
-{% for area, req, st, where, ev in rows %}<tr><td>{{ area }}</td><td>{{ req }}</td><td class="s-{{ st }}">{{ status[st] }}</td><td>{{ where }}<br><span class="mute">{{ ev }}</span></td></tr>{% endfor %}</table>
+{% extends "build_base.html" %}{% from "_macros.html" import pill %}
+{% block main %}
+<section style="display:flex;flex-direction:column;gap:14px"><span class="eyebrow">Requirements</span><h1 class="h1">Every requirement, one by one</h1><p class="lead">Each point from the Basil &amp; Brass problem statement, where it lives in the code, and how it was checked. Status is stated plainly.</p></section>
+<section class="card" style="padding:24px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;height:14px;border-radius:99px;overflow:hidden;gap:3px" role="img" aria-label="{{ counts.live }} verified live, {{ counts.tests }} tested, {{ counts.partial }} partial, out of {{ total }}"><span style="flex:{{ counts.live }};background:var(--accent)"></span><span style="flex:{{ counts.tests }};background:var(--slate)"></span><span style="flex:{{ counts.partial }};background:var(--rust)"></span></div>
+<div style="display:flex;gap:28px;flex-wrap:wrap">
+{% for n, l, s, c in [(counts.live,'Verified live','on the deployed site','var(--accent)'),(counts.tests,'Tested (automated)','fake mail, real logic','var(--slate)'),(counts.partial,'Partial','a known gap','var(--rust)'),(total,'Requirements','in total','var(--ink)')] %}<div style="display:flex;gap:10px;align-items:center"><span class="serif" style="font-size:34px;line-height:1;color:{{ c }}">{{ n }}</span><span class="small">{{ l }}<br><span class="mute">{{ s }}</span></span></div>{% endfor %}
+</div></section>
+<div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">{% for k, l in [('all','All ' ~ total),('live','Verified live'),('tests','Tested'),('partial','Partial')] %}<a class="filter {{ 'on' if cur == k }}" href="/requirements{{ '' if k == 'all' else '?status=' ~ k }}" {{ 'aria-current=true' if cur == k }}>{{ l }}</a>{% endfor %}</div>
+<section><div class="scroll-x"><div style="min-width:860px">
+<div class="trow thead" style="grid-template-columns:120px 1.5fr 160px 1.3fr"><span>Area</span><span>Requirement</span><span>Status</span><span>Code and evidence</span></div>
+{% for area, req, st, where, ev in rows %}<div class="trow" style="grid-template-columns:120px 1.5fr 160px 1.3fr"><span style="font-weight:600">{{ area }}</span><span>{{ req }}</span><span>{{ pill(status[st], {'live':'ok','tests':'half','partial':'warn'}[st]) }}</span><span class="small"><span class="mono" style="color:var(--accent)">{{ where }}</span><br><span class="mute">{{ ev }}</span></span></div>{% endfor %}
+</div></div></section>
 {% endblock %}

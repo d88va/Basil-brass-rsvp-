@@ -1,5 +1,5 @@
-{% extends "base.html" %}{% block body %}
+{% extends "base.html" %}{% block content %}<div class="wrap" style="padding-top:56px;max-width:760px">
 <h1>Connect Gmail (one time)</h1>
 <p>Add this exact redirect URI to your Google OAuth client (Web application):</p><pre>{{ uri }}</pre>
 <p>This app reads guest replies, so it asks for Gmail read-and-send access (gmail.modify) for your own account only. You'll see an "unverified app" warning; that's expected for your own project.</p>
-<p><a href="/setup/gmail?go=1"><button>Connect Gmail</button></a></p>{% endblock %}
+<p><a href="/setup/gmail?go=1"><button>Connect Gmail</button></a></p></div>{% endblock %}

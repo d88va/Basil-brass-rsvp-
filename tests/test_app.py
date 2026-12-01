@@ -64,3 +64,28 @@ def test_explanation_pages_and_masking():
     assert "a•••@x.com" in hood and "asha@x.com" not in hood and "Reply reader" in hood
     assert "automated tests" in c.get("/tests").text
     assert c.get("/about", follow_redirects=False).status_code in (302, 307)
+
+
+def test_event_page_running_and_closed():
+    from tests.helpers import run
+    eng, tr, clock = new_engine()
+    c = TestClient(create_app(eng))
+    guests = [("G001", "Asha", "asha@x.com", "Yes"), ("G002", "Bala", "bala@x.com", "No"), ("G003", "Chitra", "chitra@x.com", "No")]
+    r = c.post("/upload", files={"file": ("r.xlsx", make_xlsx(guests, event=["EV-09", "Gala", 2, "host@example.com", 5, 20]))}, follow_redirects=True)
+    assert "RUNNING" in r.text and "Window closes in" in r.text and "Your call: G001 Asha (VIP)" in r.text
+    tr.deliver("bala@x.com", "Re: [EV-09]", "yes, bringing my wife. vegetarian")
+    tr.deliver("chitra@x.com", "Re: [EV-09]", "yes")
+    eng.tick()
+    run(eng, clock, 30)
+    page = c.get("/events/EV-09").text
+    assert "CLOSED" in page and "Final headcount, including plus-ones" in page
+    assert "G002 | ATTENDING | 2" in page and "G003 | WAITLISTED | 0" in page and "G001 | NO_REPLY | 0" in page
+    assert "How the seats were decided" in page and "vegetarian: 1" in page
+
+
+def test_requirements_filter_and_static():
+    eng, _, _ = new_engine()
+    c = TestClient(create_app(eng))
+    assert "Partial" in c.get("/requirements?status=partial").text
+    assert "Roster" not in c.get("/requirements?status=partial").text.split("Area")[1]
+    assert c.get("/static/bb.css").status_code == 200
