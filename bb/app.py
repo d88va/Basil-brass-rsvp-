@@ -37,6 +37,8 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         return state["engine"]
 
     def admin(creds: Optional[HTTPBasicCredentials] = Depends(basic)) -> None:
+        if config.env("PUBLIC_ACCESS") == "1":
+            return  # open demo mode: no login (uploads are capped, see upload())
         pw = config.env("ADMIN_PASSWORD")
         if not pw:
             if config.adapter() == "memory":
@@ -54,7 +56,21 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
     @app.post("/upload", response_class=HTMLResponse)
     async def upload(request: Request, file: UploadFile = File(...), _=Depends(admin)):
         e = eng()
-        result = e.upload(await file.read())
+        data = await file.read()
+        if config.env("PUBLIC_ACCESS") == "1":  # open mode: cap abuse of the sender account
+            from . import roster
+            _, guests, _ = roster.parse(data)
+            running = e.db.one("SELECT COUNT(*) AS n FROM events WHERE status IN ('RUNNING','CLOSING')")["n"]
+            limit = int(config.env("MAX_GUESTS_PUBLIC", "30"))
+            msg = None
+            if len(guests) > limit:
+                msg = f"Open demo mode accepts at most {limit} guests per event."
+            elif running >= int(config.env("MAX_RUNNING_PUBLIC", "2")):
+                msg = "Open demo mode allows only 2 running events at a time. Wait for one to close."
+            if msg:
+                return templates.TemplateResponse(request, "rejected.html",
+                                                  {"r": {"errors": [msg], "host_notified": False}}, status_code=422)
+        result = e.upload(data)
         if result["ok"]:
             e.tick()  # send the first emails straight away
             return RedirectResponse(f"/events/{result['event_id']}", status_code=303)

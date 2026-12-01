@@ -34,3 +34,18 @@ def test_password_required_for_real_adapter(monkeypatch):
     monkeypatch.setenv("ADMIN_PASSWORD", "pw")
     assert c.get("/").status_code == 401
     assert c.get("/", auth=("u", "pw")).status_code == 200
+
+
+def test_public_mode_no_password_and_caps(monkeypatch):
+    eng, tr, _ = new_engine()
+    monkeypatch.setenv("ADAPTER", "gmail")
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("PUBLIC_ACCESS", "1")
+    monkeypatch.setenv("MAX_GUESTS_PUBLIC", "2")
+    c = TestClient(create_app(eng))
+    assert c.get("/").status_code == 200
+    big = [("G1", "A", "a@x.com", "No"), ("G2", "B", "b@x.com", "No"), ("G3", "C", "c@x.com", "No")]
+    r = c.post("/upload", files={"file": ("r.xlsx", make_xlsx(big))})
+    assert r.status_code == 422 and "at most 2" in r.text and tr.sent == []
+    monkeypatch.setenv("CRON_SECRET", "s")
+    assert c.get("/api/cron").status_code == 401  # cron stays protected
