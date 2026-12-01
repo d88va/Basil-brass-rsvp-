@@ -33,6 +33,7 @@ class Config:
     serverless: bool = False
     admin_password: str = ""
     public_access: bool = False
+    enable_gmail_setup: bool = False
     max_guests_public: int = 30
     max_running_public: int = 2
     cron_secret: str = ""
@@ -60,6 +61,7 @@ def load_config(env=None) -> Config:
         serverless=bool(e.get("VERCEL")),
         admin_password=e.get("ADMIN_PASSWORD", ""),
         public_access=e.get("PUBLIC_ACCESS", "").strip().lower() in ("1", "true", "yes"),
+        enable_gmail_setup=e.get("ENABLE_GMAIL_SETUP", "").strip().lower() in ("1", "true", "yes"),
         max_guests_public=int(e.get("MAX_GUESTS_PUBLIC", "30") or 30),
         max_running_public=int(e.get("MAX_RUNNING_PUBLIC", "2") or 2),
         cron_secret=e.get("CRON_SECRET", ""),

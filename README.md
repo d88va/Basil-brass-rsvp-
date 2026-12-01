@@ -126,6 +126,11 @@ the site refuses to serve them without it), `CRON_SECRET`.
     without logging in. Anyone with the URL can then upload a roster and make the sender account email the addresses in it,
     so this mode caps a roster at `MAX_GUESTS_PUBLIC` (30) guests and `MAX_RUNNING_PUBLIC` (2) running events. `/api/cron`
     stays protected by `CRON_SECRET`. Turn it off (unset the variable) after the review.
+33. **One-time Gmail connect page** (`ENABLE_GMAIL_SETUP=1`): `/setup/gmail` signs in with Google and shows the refresh token once
+    (not stored, `Cache-Control: no-store`, state cookie checked). It always needs `ADMIN_PASSWORD` (PUBLIC_ACCESS does not open it;
+    on Vercel it returns 503 without one). Google needs a **Web application** OAuth client with the page's redirect URI
+    (`https://<your-site>/setup/gmail/callback`, shown on the page); a Desktop client only works locally via `localhost`.
+    Remove the variable afterwards.
 
 ## Not done / not verified
 - The Gmail, Gmail OAuth and Resend adapters and the real Anthropic and Gemini classifiers are covered by unit tests with fakes only; they have not been run against live Gmail or the live API.

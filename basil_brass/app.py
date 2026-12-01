@@ -10,13 +10,14 @@ import secrets
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import store
 from .engine import Engine
+from .oauth_setup import GmailSetup, SetupError
 from .outcome import compute_outcome
 from .runner import run_cycle
 
@@ -62,7 +63,8 @@ def event_view(engine: Engine, ev) -> dict:
 
 def create_app(engine: Optional[Engine] = None, cfg=None, start_runner: bool = True,
                admin_password: Optional[str] = None, cron_secret: Optional[str] = None,
-               serverless: bool = False, public_access: bool = False) -> FastAPI:
+               serverless: bool = False, public_access: bool = False,
+               gmail_setup: Optional[GmailSetup] = None) -> FastAPI:
     runner = None
     if engine is None:
         from dotenv import load_dotenv
@@ -74,6 +76,8 @@ def create_app(engine: Optional[Engine] = None, cfg=None, start_runner: bool = T
         cron_secret = cfg.cron_secret if cron_secret is None else cron_secret
         serverless = cfg.serverless
         public_access = public_access or cfg.public_access
+        if gmail_setup is None and cfg.enable_gmail_setup:
+            gmail_setup = GmailSetup(cfg.google_client_id, cfg.google_client_secret, cfg.gmail_address)
     if not start_runner or serverless:
         runner = None  # serverless: no background threads; /api/cron drives poll + tick
     admin_password = admin_password or ""
@@ -175,5 +179,88 @@ the RSVP window starts.</p>
                 authorization.encode(), f"Bearer {cron_secret}".encode()):
             raise HTTPException(401, "Unauthorized")
         return run_cycle(engine, duration_seconds=float(os.environ.get("CRON_SECONDS", "50")))
+
+
+    # ------------------------------------------------------------------ one-time Gmail connect (admin only)
+    def require_setup_admin(creds: Optional[HTTPBasicCredentials] = Depends(basic)):
+        """Never opened by PUBLIC_ACCESS: this page reveals a credential. Local dev without a password is allowed."""
+        if gmail_setup is None:
+            raise HTTPException(404, "Not found")
+        if not admin_password:
+            if serverless:
+                raise HTTPException(503, "ADMIN_PASSWORD is not configured")
+            return
+        if creds is None or not secrets.compare_digest(creds.password.encode(), admin_password.encode()):
+            raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Basic"})
+
+    def base_url(request: Request) -> str:
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+        return f"{proto}://{host.split(',')[0].strip()}"
+
+    STATE_COOKIE = "gmail_oauth_state"
+    NO_STORE = {"Cache-Control": "no-store"}
+
+    @app.get("/setup/gmail", response_class=HTMLResponse, dependencies=[Depends(require_setup_admin)])
+    def gmail_setup_page(request: Request):
+        redirect = f"{base_url(request)}/setup/gmail/callback"
+        if not gmail_setup.configured:
+            body = ("<h1>Connect Gmail</h1><p class='err'>Set <b>GOOGLE_CLIENT_ID</b> and <b>GOOGLE_CLIENT_SECRET</b> "
+                    "first, then redeploy.</p>")
+        else:
+            body = (f"<h1>Connect Gmail</h1><p>One-time step: sign in with the Gmail account that will send and read "
+                    f"the RSVP mail"
+                    f"{' (<b>' + e(gmail_setup.address) + '</b>)' if gmail_setup.address else ''}.</p>"
+                    "<p>Google Cloud must list this exact <b>Authorized redirect URI</b> on a <b>Web application</b> "
+                    f"OAuth client:</p><p><code>{e(redirect)}</code></p>"
+                    "<p><a href='/setup/gmail/start'><button>Connect Gmail</button></a></p>"
+                    "<p>The refresh token is shown once and is not stored. Turn this page off afterwards "
+                    "(remove <code>ENABLE_GMAIL_SETUP</code>).</p>")
+        return HTMLResponse(page("Connect Gmail", body), headers=NO_STORE)
+
+    @app.get("/setup/gmail/start", dependencies=[Depends(require_setup_admin)])
+    def gmail_setup_start(request: Request):
+        if not gmail_setup.configured:
+            raise HTTPException(400, "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set")
+        state = secrets.token_urlsafe(24)
+        resp = RedirectResponse(gmail_setup.auth_url(f"{base_url(request)}/setup/gmail/callback", state), status_code=302)
+        resp.set_cookie(STATE_COOKIE, state, max_age=600, httponly=True, samesite="lax", path="/setup/gmail",
+                        secure=base_url(request).startswith("https"))
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    def setup_error(msg: str, status: int = 400) -> HTMLResponse:
+        return HTMLResponse(page("Connect Gmail", f"<h1>Could not connect Gmail</h1><p class='err'>{e(msg)}</p>"
+                                 "<p><a href='/setup/gmail'>Try again</a></p>"), status_code=status, headers=NO_STORE)
+
+    @app.get("/setup/gmail/callback", response_class=HTMLResponse, dependencies=[Depends(require_setup_admin)])
+    def gmail_setup_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+        expected = request.cookies.get(STATE_COOKIE, "")
+        if not expected or not secrets.compare_digest(expected.encode(), state.encode()):
+            return setup_error("The sign-in session did not match (it may have expired). Start again.")
+        if error:
+            return setup_error(f"Google reported: {error}")
+        if not code:
+            return setup_error("Google did not send an authorisation code.")
+        try:
+            tok = gmail_setup.exchange(code, f"{base_url(request)}/setup/gmail/callback")
+        except SetupError as exc:
+            return setup_error(str(exc))
+        who = gmail_setup.account_email(tok.get("access_token", ""))
+        warn = ""
+        if who and gmail_setup.address and who.lower() != gmail_setup.address.lower():
+            warn = (f"<p class='err'>You signed in as <b>{e(who)}</b>, which does not match GMAIL_ADDRESS "
+                    f"(<b>{e(gmail_setup.address)}</b>). Use the right account or change GMAIL_ADDRESS.</p>")
+        body = ("<h1>Gmail connected</h1>"
+                f"<p class='ok'>Connected as <b>{e(who or 'your Google account')}</b>.</p>{warn}"
+                "<p>Add this to Vercel as <b>GOOGLE_REFRESH_TOKEN</b>, then redeploy. It is shown only now and is "
+                "not stored anywhere:</p>"
+                f"<textarea id='t' readonly rows='4' style='width:100%;font-family:monospace'>"
+                f"{e(tok['refresh_token'])}</textarea>"
+                "<p><button onclick=\"navigator.clipboard.writeText(document.getElementById('t').value)\">Copy</button></p>"
+                "<p>Finally remove <code>ENABLE_GMAIL_SETUP</code> so this page is switched off.</p>")
+        resp = HTMLResponse(page("Gmail connected", body), headers=NO_STORE)
+        resp.delete_cookie(STATE_COOKIE, path="/setup/gmail")
+        return resp
 
     return app
