@@ -107,14 +107,23 @@ def _anthropic(text: str, http) -> Dict[str, Any]:
 
 
 def _gemini(text: str, http) -> Dict[str, Any]:
-    model = config.env("GEMINI_MODEL", "gemini-2.5-flash")
-    r = http.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", timeout=20,
-                  headers={"x-goog-api-key": config.env("GEMINI_API_KEY")}, json={
-        "systemInstruction": {"parts": [{"text": SYSTEM}]},
-        "contents": [{"role": "user", "parts": [{"text": f"<guest_reply>\n{text}\n</guest_reply>"}]}],
-        "generationConfig": {"responseMimeType": "application/json", "responseSchema": _gemini_schema()}})
-    r.raise_for_status()
-    return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    """Try the configured model, then fallbacks (free-tier models are often unavailable or overloaded)."""
+    models = [m for m in [config.env("GEMINI_MODEL"), "gemini-flash-latest", "gemini-3.5-flash", "gemini-2.5-flash",
+                          "gemini-flash-lite-latest"] if m]
+    last: Exception = RuntimeError("no model")
+    for model in models:
+        try:
+            r = http.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", timeout=20,
+                          headers={"x-goog-api-key": config.env("GEMINI_API_KEY")}, json={
+                "systemInstruction": {"parts": [{"text": SYSTEM}]},
+                "contents": [{"role": "user", "parts": [{"text": f"<guest_reply>\n{text}\n</guest_reply>"}]}],
+                "generationConfig": {"responseMimeType": "application/json", "responseSchema": _gemini_schema(),
+                                     "temperature": 0}})
+            r.raise_for_status()
+            return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+        except Exception as e:  # noqa: BLE001
+            last = e
+    raise last
 
 
 def _gemini_schema() -> Dict[str, Any]:
