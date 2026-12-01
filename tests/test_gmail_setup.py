@@ -84,7 +84,7 @@ def test_callback_shows_refresh_token_once_and_never_caches_it(env):
     kind, data = setup.calls[0]
     assert data["code"] == "abc" and data["redirect_uri"] == f"{HOST}/setup/gmail/callback"
     assert data["grant_type"] == "authorization_code" and data["client_secret"] == SECRET
-    assert env.db.all("SELECT * FROM meta WHERE value LIKE '%the-refresh-token%'") == []  # nothing persisted
+    assert env.db.all("SELECT * FROM meta WHERE value LIKE ?", ("%the-refresh-token%",)) == []  # nothing persisted
 
 
 def test_callback_warns_when_connected_account_differs(env):
