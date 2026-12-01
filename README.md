@@ -35,8 +35,8 @@ database lease so overlapping calls cannot double-work. Something must call it *
 - Hobby functions are capped at 60 s, which is why a cycle runs 50 s (`CRON_SECONDS`).
 - If cron stops, nothing polls or ticks: replies are not read and the window does not close until it resumes.
 
-Vercel environment variables: `DATABASE_URL` (Neon pooled URL), `ADAPTER=gmail`, `GMAIL_ADDRESS`,
-`GMAIL_APP_PASSWORD`, `ANTHROPIC_API_KEY`, `ADMIN_PASSWORD` (HTTP Basic password for the upload/status pages;
+Vercel environment variables: `DATABASE_URL` (Neon pooled URL), `ADAPTER=resend`, `RESEND_API_KEY`, `RESEND_FROM`
+(or `ADAPTER=gmail` with `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`), `ANTHROPIC_API_KEY`, `ADMIN_PASSWORD` (HTTP Basic password for the upload/status pages;
 the site refuses to serve them without it), `CRON_SECRET`.
 
 ## Architecture (how the invariants are enforced)
@@ -112,7 +112,12 @@ the site refuses to serve them without it), `CRON_SECRET`.
     upload a roster could otherwise make the sender address email arbitrary people.
 28. Default model is `claude-haiku-5-5` (`CLASSIFIER_MODEL` to change).
 
+29. **Resend transport** (`ADAPTER=resend`): sends via the Resend HTTPS API from `RESEND_FROM`. Replies are read by polling
+    Resend's received-email list (no webhook), so the sending domain must be verified with **Receiving** enabled
+    (MX record) and replies go to the From address. Ids already stored are not refetched; on HTTP 429 the poll returns
+    what it has and continues next poll. Sender authentication (SPF/DKIM) is still not checked.
+
 ## Not done / not verified
-- The Gmail adapter and the real Anthropic classifier are covered by unit tests with fakes only; they have not been run against live Gmail or the live API.
+- The Gmail and Resend adapters and the real Anthropic classifier are covered by unit tests with fakes only; they have not been run against live Gmail or the live API.
 - The Postgres path is tested against a local Postgres (`pgserver`), not yet against Neon itself; the Vercel deployment has not been run.
 - The simulator uses the offline keyword classifier, so it shows the pipeline and rules, not LLM quality.

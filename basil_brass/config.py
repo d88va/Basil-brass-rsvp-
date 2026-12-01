@@ -20,6 +20,8 @@ class Config:
     adapter: str = "mock"
     gmail_address: str = ""
     gmail_app_password: str = ""
+    resend_api_key: str = ""
+    resend_from: str = ""
     classifier_model: str = "claude-haiku-5-5"
     db_path: str = "basil_brass.db"
     database_url: str = ""
@@ -37,6 +39,8 @@ def load_config(env=None) -> Config:
         adapter=e.get("ADAPTER", "mock").strip().lower(),
         gmail_address=e.get("GMAIL_ADDRESS", ""),
         gmail_app_password=e.get("GMAIL_APP_PASSWORD", ""),
+        resend_api_key=e.get("RESEND_API_KEY", ""),
+        resend_from=e.get("RESEND_FROM", ""),
         classifier_model=e.get("CLASSIFIER_MODEL", "claude-haiku-5-5"),
         db_path=e.get("DB_PATH", "basil_brass.db"),
         database_url=e.get("DATABASE_URL", ""),
@@ -55,6 +59,11 @@ def build_adapter(cfg: Config) -> EmailAdapter:
         if not (cfg.gmail_address and cfg.gmail_app_password):
             raise RuntimeError("ADAPTER=gmail needs GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env")
         return GmailAdapter(cfg.gmail_address, cfg.gmail_app_password)
+    if cfg.adapter == "resend":
+        from .adapters.resend import ResendAdapter
+        if not (cfg.resend_api_key and cfg.resend_from):
+            raise RuntimeError("ADAPTER=resend needs RESEND_API_KEY and RESEND_FROM")
+        return ResendAdapter(cfg.resend_api_key, cfg.resend_from)
     from .adapters.mock import MockAdapter
     return MockAdapter()
 

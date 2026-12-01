@@ -39,6 +39,8 @@ class Engine:
                  classifier: Classifier):
         self.db, self.adapter, self.mailer, self.clock, self.classifier = db, adapter, mailer, clock, classifier
         self.lock = threading.RLock()
+        if hasattr(adapter, "set_known"):  # API-polling transports skip fetching mail we already stored
+            adapter.set_known(lambda key: bool(self.db.one("SELECT 1 FROM messages WHERE msg_key=?", (key,))))
 
     # ------------------------------------------------------------------ inbound
     def ingest(self) -> int:
