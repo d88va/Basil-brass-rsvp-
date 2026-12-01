@@ -49,7 +49,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
     def home(request: Request, _=Depends(admin)):
         e = eng()
         events = e.db.q("SELECT * FROM events ORDER BY uploaded_at DESC")
-        return templates.TemplateResponse("home.html", {"request": request, "events": events, "adapter": config.adapter()})
+        return templates.TemplateResponse(request, "home.html", {"events": events, "adapter": config.adapter()})
 
     @app.post("/upload", response_class=HTMLResponse)
     async def upload(request: Request, file: UploadFile = File(...), _=Depends(admin)):
@@ -58,7 +58,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         if result["ok"]:
             e.tick()  # send the first emails straight away
             return RedirectResponse(f"/events/{result['event_id']}", status_code=303)
-        return templates.TemplateResponse("rejected.html", {"request": request, "r": result}, status_code=422)
+        return templates.TemplateResponse(request, "rejected.html", {"r": result}, status_code=422)
 
     @app.get("/events/{event_id}", response_class=HTMLResponse)
     def event_page(event_id: str, request: Request, _=Depends(admin)):
@@ -72,8 +72,8 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         outbox = e.db.q("SELECT * FROM outbox WHERE event_id=? ORDER BY created_at DESC LIMIT 100", (event_id,))
         now = e.clock.now()
         seats_yes = sum(1 + g["plus_ones"] for g in guests if g["status"] == "YES")
-        return templates.TemplateResponse("event.html", {
-            "request": request, "ev": ev, "guests": guests, "outbox": outbox, "now": now,
+        return templates.TemplateResponse(request, "event.html", {
+            "ev": ev, "guests": guests, "outbox": outbox, "now": now,
             "errors": json.loads(ev["errors"]) if ev["errors"] else [], "seats_yes": seats_yes,
             "remaining": max(0, (ev["deadline_at"] or now) - now) if ev["status"] == "RUNNING" else 0})
 
@@ -87,7 +87,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
 
     @app.get("/about", response_class=HTMLResponse)
     def about(request: Request):
-        return templates.TemplateResponse("about.html", {"request": request})
+        return templates.TemplateResponse(request, "about.html")
 
     @app.get("/template.xlsx")
     def template():
@@ -124,7 +124,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         if config.env("ENABLE_GMAIL_SETUP") != "1":
             raise HTTPException(404, "Set ENABLE_GMAIL_SETUP=1 to use this page.")
         if not go:
-            return templates.TemplateResponse("setup.html", {"request": request, "uri": redirect_uri(request)})
+            return templates.TemplateResponse(request, "setup.html", {"uri": redirect_uri(request)})
         state_tok = secrets.token_urlsafe(24)
         url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
             "client_id": config.env("GOOGLE_CLIENT_ID"), "redirect_uri": redirect_uri(request), "response_type": "code",
@@ -144,7 +144,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
             "code": code, "client_id": config.env("GOOGLE_CLIENT_ID"), "client_secret": config.env("GOOGLE_CLIENT_SECRET"),
             "redirect_uri": redirect_uri(request), "grant_type": "authorization_code"}, timeout=20)
         tok = r.json().get("refresh_token") if r.status_code == 200 else None
-        resp = templates.TemplateResponse("token.html", {"request": request, "token": tok, "error": None if tok else r.text[:300]})
+        resp = templates.TemplateResponse(request, "token.html", {"token": tok, "error": None if tok else r.text[:300]})
         resp.headers["Cache-Control"] = "no-store"
         return resp
 
