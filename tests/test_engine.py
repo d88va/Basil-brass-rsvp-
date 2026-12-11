@@ -145,3 +145,51 @@ def test_duplicate_upload_rejected_and_reupload_after_failure_ok():
     eng2, tr2, _ = new_engine()
     assert not eng2.upload(make_xlsx([("G001", "A", None, "No")]))["ok"]
     assert eng2.upload(make_xlsx(G))["ok"]
+
+
+def _stamped():
+    eng, tr, clock = new_engine()
+    tr.clock = clock
+    eng.upload(make_xlsx(G, event=["EV-01", "D", 10, "host@example.com", 15, 45]))
+    eng.tick()
+    return eng, tr, clock
+
+
+def test_late_scheduler_keeps_replies_sent_in_time():
+    """Regression: a reply sent inside the window must count even if the scheduler only wakes hours later."""
+    eng, tr, clock = _stamped()
+    clock.advance(120)
+    tr.deliver("asha@x.com", "Re: [EV-01]", "yes, bringing my wife")   # sent 2 minutes in
+    clock.advance(6 * 3600)                                            # nobody called the app for 6 hours
+    eng.tick()
+    assert guest(eng, "G001")["final_status"] == "ATTENDING" and guest(eng, "G001")["final_seats"] == 2
+    assert eng.db.one("SELECT total_headcount FROM events")["total_headcount"] == 2
+
+
+def test_late_scheduler_still_ignores_replies_sent_after_the_deadline():
+    eng, tr, clock = _stamped()
+    deadline = eng.db.one("SELECT deadline_at FROM events")["deadline_at"]
+    clock.advance(deadline - clock.now() + 300)
+    tr.deliver("asha@x.com", "Re: [EV-01]", "yes")                     # sent 5 minutes AFTER the window closed
+    clock.advance(3600)
+    eng.tick()
+    assert guest(eng, "G001")["final_status"] == "NO_REPLY"
+
+
+def test_replies_in_one_poll_are_applied_in_the_order_they_were_sent():
+    eng, tr, clock = _stamped()
+    for _ in range(8):                                                  # so the two replies are mem-9 then mem-10
+        tr.deliver("stranger@z.com", "x", "hi")
+    tr.deliver("bala@x.com", "Re: [EV-01]", "yes")                      # mem-9
+    tr.deliver("bala@x.com", "Re: [EV-01]", "sorry, can't make it")     # mem-10: the later answer must win
+    eng.tick()
+    assert guest(eng, "G002")["status"] == "NO"
+
+
+def test_watching_a_live_event_ticks_it():
+    eng, tr, clock = _stamped()
+    tr.deliver("asha@x.com", "Re: [EV-01]", "yes")
+    assert eng.try_tick() is True
+    assert guest(eng, "G001")["status"] == "YES"
+    eng.acquire_lease(60)
+    assert eng.try_tick() is False                                      # another cycle holds the lease

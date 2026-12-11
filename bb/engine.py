@@ -124,7 +124,9 @@ class Engine:
     # ------------------------------------------------------------ inbound
     def poll(self) -> None:
         own = config.env("GMAIL_ADDRESS").lower()
-        for m in self.transport.poll():
+        batch = sorted(enumerate(self.transport.poll()), key=lambda im: (im[1].get("received_ts") or 0, im[0]))
+        now = self.clock.now()
+        for i, (_, m) in enumerate(batch):
             if own and m["from_email"].lower() == own:
                 try:  # the system never takes replies from its own address (e.g. its own sent mail)
                     self.transport.ack(m["message_id"])
@@ -140,10 +142,14 @@ class Engine:
                 tag = re.search(r"\[([A-Za-z0-9_-]+)\]", m.get("subject", ""))
                 target = next((g for g in guests if tag and g["event_id"] == tag.group(1)), None)
             # replies from anyone not on a running roster (host, caterer, strangers) are ignored
+            # A reply counts by when it was SENT, not when a late scheduler happened to read it. The mail server's
+            # arrival time is used when it is trustworthy (real time); the poll index keeps same-second replies in order.
+            ts = m.get("received_ts") if config.time_scale() == 1 else None
+            at = (min(ts, now) if ts else now) + i * 1e-6
             self.db.x("INSERT INTO messages (message_id,event_id,guest_id,from_email,subject,body,received_at,processed) "
                       "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (message_id) DO NOTHING",
                       (m["message_id"], target["event_id"] if target else None, target["guest_id"] if target else None,
-                       m["from_email"], m.get("subject", ""), m.get("body", ""), self.clock.now(), 0 if target else 1))
+                       m["from_email"], m.get("subject", ""), m.get("body", ""), at, 0 if target else 1))
             try:
                 self.transport.ack(m["message_id"])
             except Exception:  # noqa: BLE001
@@ -251,6 +257,17 @@ class Engine:
         now = time.time()
         self.db.x("INSERT INTO lease (name,expires_at) VALUES ('cycle',0) ON CONFLICT (name) DO NOTHING")
         return self.db.x("UPDATE lease SET expires_at=? WHERE name='cycle' AND expires_at < ?", (now + seconds, now)) == 1
+
+    def try_tick(self, seconds: float = 30.0) -> bool:
+        """Run one tick if no other cycle holds the lease. Lets a page view keep a running event fresh
+        even when the scheduler is late."""
+        if not self.acquire_lease(seconds):
+            return False
+        try:
+            self.tick()
+        finally:
+            self.release_lease()
+        return True
 
     def release_lease(self) -> None:
         self.db.x("UPDATE lease SET expires_at=0 WHERE name='cycle'")

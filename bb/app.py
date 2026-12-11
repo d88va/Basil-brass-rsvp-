@@ -94,6 +94,12 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         ev = e.db.one("SELECT * FROM events WHERE event_id=?", (event_id,))
         if not ev:
             raise HTTPException(404, "No such event")
+        if ev["status"] in ("RUNNING", "CLOSING") and config.adapter() != "memory":
+            try:  # a late scheduler must not leave a live event stale while someone is watching it
+                e.try_tick()
+            except Exception:  # noqa: BLE001
+                pass
+            ev = e.db.one("SELECT * FROM events WHERE event_id=?", (event_id,))
         return page(request, "event.html", "event", event_context(e, ev))
 
     @app.get("/api/events/{event_id}")

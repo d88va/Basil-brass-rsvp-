@@ -6,7 +6,7 @@ import re
 from email import message_from_bytes
 from email.message import EmailMessage
 from email.utils import parseaddr
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from . import config
 
@@ -16,7 +16,8 @@ class Transport:
         raise NotImplementedError
 
     def poll(self) -> List[Dict[str, str]]:
-        """Return new inbound mail: dicts with message_id, from_email, subject, body."""
+        """Return new inbound mail, oldest first: dicts with message_id, from_email, subject, body and,
+        when the mail server says so, received_ts (when the mail really arrived, epoch seconds)."""
         raise NotImplementedError
 
     def ack(self, message_id: str) -> None:
@@ -28,6 +29,7 @@ class MemoryTransport(Transport):
         self.sent: List[Dict[str, str]] = []
         self.inbox: List[Dict[str, str]] = []
         self.fail_next = 0
+        self.clock = None  # optional: stamps each delivered reply with its true arrival time
         self._n = 0
 
     def send(self, to, subject, body):
@@ -38,8 +40,10 @@ class MemoryTransport(Transport):
 
     def deliver(self, from_email: str, subject: str, body: str) -> None:
         self._n += 1
-        self.inbox.append({"message_id": f"mem-{self._n}", "from_email": from_email.lower(),
-                           "subject": subject, "body": body})
+        msg = {"message_id": f"mem-{self._n}", "from_email": from_email.lower(), "subject": subject, "body": body}
+        if self.clock is not None:
+            msg["received_ts"] = self.clock.now()
+        self.inbox.append(msg)
 
     def poll(self):
         out, self.inbox = self.inbox, []
@@ -118,13 +122,33 @@ class GmailTransport(Transport):
             raw = base64.urlsafe_b64decode(m.json()["raw"] + "==")
             d = extract_text(raw)
             d["message_id"] = f"gmail-{ref['id']}"
+            try:
+                d["received_ts"] = int(m.json()["internalDate"]) / 1000.0
+            except (KeyError, ValueError):
+                pass
             out.append(d)
+        out.sort(key=lambda x: x.get("received_ts", 0))  # the API lists newest first
         return out
 
     def ack(self, message_id: str) -> None:
         gid = message_id.replace("gmail-", "", 1)
         self.http.post(f"{self.API}/messages/{gid}/modify", headers=self._h(),
                        json={"removeLabelIds": ["UNREAD"]}).raise_for_status()
+
+
+def _internaldate(header) -> Optional[float]:
+    """Epoch seconds from an IMAP INTERNALDATE field, or None."""
+    import re
+    from datetime import datetime
+    if isinstance(header, bytes):
+        header = header.decode("ascii", "ignore")
+    m = re.search(r'INTERNALDATE "([^"]+)"', header or "")
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1).strip(), "%d-%b-%Y %H:%M:%S %z").timestamp()
+    except ValueError:
+        return None
 
 
 class ImapSmtpTransport(Transport):
@@ -163,13 +187,17 @@ class ImapSmtpTransport(Transport):
         typ, data = self._imap.uid("SEARCH", None, "UNSEEN")
         out = []
         for uid in (data[0].split() if typ == "OK" and data and data[0] else [])[:50]:
-            typ, parts = self._imap.uid("FETCH", uid, "(BODY.PEEK[])")  # PEEK: do not mark read yet
+            typ, parts = self._imap.uid("FETCH", uid, "(INTERNALDATE BODY.PEEK[])")  # PEEK: do not mark read yet
             if typ != "OK" or not parts or not isinstance(parts[0], tuple):
                 continue
             raw = parts[0][1]
             d = extract_text(raw)
             mid = (message_from_bytes(raw).get("Message-ID") or "").strip() or f"uid-{uid.decode()}"
             d["message_id"] = f"imap-{mid}"
+            meta = b" ".join(x for x in ([parts[0][0]] + [y for y in parts[1:] if isinstance(y, bytes)]))
+            ts = _internaldate(meta)
+            if ts:
+                d["received_ts"] = ts
             self._uids[d["message_id"]] = uid
             out.append(d)
         return out

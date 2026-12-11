@@ -16,7 +16,7 @@ class FakeImap:
             return "OK", [b"7"]
         if cmd == "FETCH":
             assert "PEEK" in args[1]
-            return "OK", [(b"7 (BODY[] {n})", self.raw), b")"]
+            return "OK", [(b'7 (INTERNALDATE "01-Dec-2026 13:55:18 +0000" BODY[] {n}', self.raw), b")"]
         if cmd == "STORE":
             self.flags.append(args)
             return "OK", []
@@ -54,3 +54,15 @@ def test_own_address_mail_is_ignored(monkeypatch):
     tr.deliver("bot@gmail.com", "[EV-01] You're invited", "Are you coming?")
     eng.tick()
     assert eng.db.one("SELECT status FROM guests")["status"] == "PENDING"
+
+
+def test_internaldate_is_used_as_arrival_time(monkeypatch):
+    m = EmailMessage()
+    m["From"], m["Subject"], m["Message-ID"] = "Asha <asha@x.com>", "Re: [EV-01]", "<abc@x>"
+    m.set_content("yes")
+    monkeypatch.setenv("GMAIL_ADDRESS", "bot@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "x")
+    monkeypatch.setattr("imaplib.IMAP4_SSL", lambda *a, **k: FakeImap(m.as_bytes()))
+    got = t.ImapSmtpTransport().poll()[0]
+    assert got["received_ts"] == 1796133318.0           # 2026-12-01 13:55:18 UTC
+    assert t._internaldate(b'x INTERNALDATE "bad"') is None

@@ -33,9 +33,9 @@ REQUIREMENTS = [
     ("Subject prefix", "Every email's subject starts with the event ID, e.g. [EV-01].",
      "live", "mailer.py", "test_everyone_gets_one_first_email_with_event_prefix; seen in live mail log"),
     ("Closes within 2 hours", "The owner expects the window to close within two hours of the upload.",
-     "partial", "engine.py advance()", "The window closes at its deadline once the scheduler runs, but windows longer than 120 minutes are not rejected."),
+     "partial", "engine.py advance()", "The window closes at its deadline once the scheduler runs. A live run on 10 Dec closed 6.7 hours late because the GitHub job woke the app only about three times a day. Windows over 120 minutes are not rejected."),
     ("No chasing by staff", "Nobody on the team has to chase a single guest.",
-     "partial", "app.py /api/cron, .github/workflows/cron.yml", "Fully automatic only while something calls /api/cron. The GitHub job is set up but its first run is not yet confirmed."),
+     "partial", "app.py /api/cron, .github/workflows/cron.yml", "Fully automatic only while something calls /api/cron. The GitHub schedule proved too slow (hours between runs); a self-chaining job and ticking on page views are the fix, and a 1-minute pinger is the firmest option."),
 ]
 
 RUBRIC = [
@@ -45,7 +45,7 @@ RUBRIC = [
     ("Safety and prompt injection", "Strong", "Guest text is untrusted data. A reply can only change four fields (attendance, plus-ones, dietary), never trigger an email or reach the caterer. Tested with an injection attempt."),
     ("Reliability and restart safety", "Good", "All state in Neon. Every email has an idempotency key claimed before sending, so retries never double-send. A database lease stops overlapping scheduler runs."),
     ("Input validation", "Strong", "Seven kinds of file problems caught and reported in plain words to the host; nothing goes to guests."),
-    ("Real-time behaviour", "Gaps", "Serverless hosting has no always-on process, so a scheduler must call /api/cron. GitHub Actions can only start about every 5 minutes (each run then ticks every 10 seconds for ~4 minutes). Window close can be a few minutes late."),
+    ("Real-time behaviour", "Gaps", "Serverless hosting has no always-on process, so a scheduler must call /api/cron. A live test on 10 Dec showed GitHub starting the job only about three times a day, so a 7-minute window closed 6.7 hours late, no reminders went out, and four replies sent in time were thrown away (headcount 0). Fixed in code: replies now count by when they were sent, not when they were read, and watching an event page keeps it ticking. The trigger itself still needs a reliable schedule."),
     ("Testing", "Good", "{TESTS} automated tests plus live tests of upload, invitation, reply reading, closing and the final email. Reminders, waitlisting, opt-outs and escalation have not been exercised with real email yet."),
     ("Deployment and integration", "Good", "GitHub, Neon Postgres, Vercel and Gmail are connected and working. Gap: Vercel's production branch is still 'main', so a push to main replaces the live site with the old build."),
     ("Access and privacy", "Gaps", "The site runs in open demo mode with caps (30 guests, 2 running events). Anyone with the link can upload a list and make the Gmail account email those addresses. Turn PUBLIC_ACCESS off when the demo ends."),
@@ -77,6 +77,7 @@ BUILD_LOG = [
     ("Live end-to-end test", "A real event was uploaded; the invitation arrived; a reply was read and understood; the window closed and the final headcount email was sent."),
     ("Incident: main overwrote the site", "Adding a file to 'main' made Vercel deploy the old build to production, which crashed on the new database. The fresh build was redeployed. Open item: set Vercel's production branch to fresh-build."),
     ("Scheduler", "Vercel's free plan cannot run a job every minute, so a GitHub Actions job calls /api/cron about every 5 minutes, 5 times per run."),
+    ("Incident: a late scheduler discarded replies", "A real test on 10 Dec (14 guests, 7-minute window) closed 6.7 hours late because GitHub only started the job a few times a day. The four replies were read in that late cycle, stamped with the read time, ruled \"after the window closed\" and discarded, so the headcount was 0 with three false VIP escalations. Fix: replies are stamped with the mail server's arrival time and applied in the order sent, with regression tests; 2,000 random sample events then all matched an independent check."),
 ]
 
 PIPELINE = [
@@ -93,8 +94,8 @@ PIPELINE = [
 TESTS = [
     ("Upload and access", ["test_app.py::test_upload_page_flow", "test_app.py::test_cron_needs_secret", "test_app.py::test_password_required_for_real_adapter", "test_app.py::test_public_mode_no_password_and_caps", "test_app.py::test_explanation_pages_and_masking", "test_app.py::test_event_page_running_and_closed", "test_app.py::test_requirements_filter_and_static"]),
     ("Reading replies", ["test_classify.py::test_keywords", "test_classify.py::test_injection_cannot_leave_schema", "test_classify.py::test_quoted_history_stripped"]),
-    ("Event flow and rules", ["test_engine.py::test_everyone_gets_one_first_email_with_event_prefix", "test_engine.py::test_invalid_file_emails_host_only", "test_engine.py::test_missing_host_email_sends_nothing", "test_engine.py::test_reminders_capped_at_two_and_timed_from_last_email", "test_engine.py::test_declined_and_opted_out_never_emailed_again", "test_engine.py::test_maybe_gets_one_clarification_then_counts_as_not_attending", "test_engine.py::test_full_flow_final_email_and_escalation", "test_engine.py::test_window_closes_within_a_minute_of_deadline", "test_engine.py::test_late_reply_ignored_and_stranger_ignored", "test_engine.py::test_send_failure_is_retried_not_duplicated", "test_engine.py::test_injection_in_reply_only_changes_classification", "test_engine.py::test_duplicate_upload_rejected_and_reupload_after_failure_ok"]),
-    ("Gmail connection", ["test_imap.py::test_poll_and_ack", "test_imap.py::test_make_transport_prefers_app_password", "test_imap.py::test_own_address_mail_is_ignored"]),
+    ("Event flow and rules", ["test_engine.py::test_everyone_gets_one_first_email_with_event_prefix", "test_engine.py::test_invalid_file_emails_host_only", "test_engine.py::test_missing_host_email_sends_nothing", "test_engine.py::test_reminders_capped_at_two_and_timed_from_last_email", "test_engine.py::test_declined_and_opted_out_never_emailed_again", "test_engine.py::test_maybe_gets_one_clarification_then_counts_as_not_attending", "test_engine.py::test_full_flow_final_email_and_escalation", "test_engine.py::test_window_closes_within_a_minute_of_deadline", "test_engine.py::test_late_reply_ignored_and_stranger_ignored", "test_engine.py::test_send_failure_is_retried_not_duplicated", "test_engine.py::test_injection_in_reply_only_changes_classification", "test_engine.py::test_duplicate_upload_rejected_and_reupload_after_failure_ok", "test_engine.py::test_late_scheduler_keeps_replies_sent_in_time", "test_engine.py::test_late_scheduler_still_ignores_replies_sent_after_the_deadline", "test_engine.py::test_replies_in_one_poll_are_applied_in_the_order_they_were_sent", "test_engine.py::test_watching_a_live_event_ticks_it"]),
+    ("Gmail connection", ["test_imap.py::test_poll_and_ack", "test_imap.py::test_make_transport_prefers_app_password", "test_imap.py::test_own_address_mail_is_ignored", "test_imap.py::test_internaldate_is_used_as_arrival_time"]),
     ("Excel validation", ["test_roster.py::test_valid", "test_roster.py::test_missing_sheet", "test_roster.py::test_empty_list", "test_roster.py::test_guest_without_email", "test_roster.py::test_no_host_email", "test_roster.py::test_duplicates_and_bad_numbers", "test_roster.py::test_not_excel"]),
     ("Seating", ["test_seating.py::test_vips_first_then_reply_order", "test_seating.py::test_plus_ones_take_seats_and_never_exceed_capacity", "test_seating.py::test_smaller_later_party_still_fits"]),
 ]
@@ -136,14 +137,16 @@ GUARDS = [
 
 OPEN_ITEMS = [
     ("Set the production branch to fresh-build", "In Vercel: Settings, Git, Production Branch. Until then a push to main overwrites the live site."),
-    ("Confirm the GitHub Actions job runs green", "Actions tab, pick tick, Run workflow. Or use a 1-minute pinger for tighter timing."),
+    ("Make the scheduler reliable", "GitHub started the job only a few times a day. Replace it with the self-chaining job (a new cron.yml on main), or point a free 1-minute pinger such as cron-job.org at /api/cron."),
     ("Run a multi-guest live test", "Reminders, waitlist, opt-out and a silent VIP, with real email to plus-addresses of one inbox."),
     ("Turn off open demo mode", "Delete the PUBLIC_ACCESS variable when the demo ends so the password gate returns."),
 ]
 
+ASSUMPTIONS.append("A reply counts by the time the mail server received it, not by when the system read it, so a late scheduler never discards a reply that was sent inside the window.")
+
 ASSUMPTION_GROUPS = [
     ("The file", ASSUMPTIONS[0:2]),
-    ("Timing", [ASSUMPTIONS[2], ASSUMPTIONS[3], ASSUMPTIONS[11]]),
+    ("Timing", [ASSUMPTIONS[2], ASSUMPTIONS[3], ASSUMPTIONS[11], ASSUMPTIONS[12]]),
     ("Reading replies", [ASSUMPTIONS[4], ASSUMPTIONS[5], ASSUMPTIONS[8], ASSUMPTIONS[9]]),
     ("Seating and the final email", [ASSUMPTIONS[6], ASSUMPTIONS[7], ASSUMPTIONS[10]]),
 ]
@@ -152,7 +155,7 @@ LOG_TAGS = {
     "Stack": "Decision", "Core logic first": "Built", "Gemini key kept off disk": "Decision",
     "Neon and Vercel connected": "Built", "Bug found live: 500 errors": "Problem, fixed",
     "Google OAuth replaced by app password": "Decision", "Open demo mode": "Decision",
-    "Live end-to-end test": "Test", "Incident: main overwrote the site": "Problem, fixed", "Scheduler": "Built",
+    "Live end-to-end test": "Test", "Incident: main overwrote the site": "Problem, fixed", "Scheduler": "Built", "Incident: a late scheduler discarded replies": "Problem, fixed",
 }
 TAG_CLS = {"Decision": "p-info", "Built": "p-ok", "Test": "p-brass", "Problem, fixed": "p-warn"}
 TAG_COLOR = {"Decision": "var(--slate)", "Built": "var(--accent)", "Test": "var(--brass)", "Problem, fixed": "var(--rust)"}
